@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react({ include: /\.[jt]sx?$/ })],
   esbuild: {
     loader: "jsx",
-    include: /frontend[\\/]src[\\/].*\.js$/,
+    include: /[\\/]src[\\/].*\.js$/,
     exclude: [],
   },
   server: { host: "0.0.0.0", port: 3001 },
