@@ -101,6 +101,7 @@ const useStyles = makeStyles((theme) => ({
   },
   menuButton: {
     marginRight: 36,
+    color: theme.palette.primary.contrastText,
   },
   menuButtonHidden: {
     display: "none",
@@ -368,10 +369,10 @@ const LoggedInLayout = ({ children, themeToggle }) => {
         color="primary"
       >
         <Toolbar variant="dense" className={classes.toolbar}>
-           <AccessibleIconButton
-             label="Abrir menu"
-             edge="start"
-            variant="contained"
+            <AccessibleIconButton
+              label="Abrir menu"
+              edge="start"
+              variant="contained"
              onClick={() => setDrawerOpen(!drawerOpen)}
             className={clsx(
               classes.menuButton,

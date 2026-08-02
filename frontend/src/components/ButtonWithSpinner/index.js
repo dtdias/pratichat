@@ -19,14 +19,14 @@ const useStyles = makeStyles(theme => ({
 	},
 }));
 
-const ButtonWithSpinner = ({ loading, children, ...rest }) => {
+const ButtonWithSpinner = ({ loading, children, spinnerSize = 24, ...rest }) => {
 	const classes = useStyles();
 
 	return (
 		<Button className={classes.button} disabled={loading} aria-busy={loading || undefined} {...rest}>
 			{children}
 			{loading && (
-				<CircularProgress size={24} className={classes.buttonProgress} aria-label="Carregando" />
+				<CircularProgress size={spinnerSize} className={classes.buttonProgress} aria-label="Carregando" />
 			)}
 		</Button>
 	);

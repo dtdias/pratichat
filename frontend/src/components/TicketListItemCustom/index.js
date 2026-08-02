@@ -132,8 +132,25 @@ const useStyles = makeStyles((theme) => ({
 
   acceptButton: {
     position: "absolute",
-    right: "108px",
-    left: "50%",
+    right: 8,
+    minHeight: "28px !important",
+    height: 28,
+    padding: "0 8px",
+    fontSize: 12,
+    lineHeight: "28px",
+    borderRadius: 4,
+    color: "#fff",
+    zIndex: 1,
+  },
+
+  acceptButtonPending: {
+    bottom: 32,
+    backgroundColor: "#087443",
+  },
+
+  closeButton: {
+    bottom: 4,
+    backgroundColor: "#B3262B",
   },
 
 
@@ -494,13 +511,11 @@ const useStyles = makeStyles((theme) => ({
         <span className={classes.secondaryContentSecond} >
           {ticket.status === "pending" && (
             <ButtonWithSpinner
-              //color="primary"
-              style={{ backgroundColor: 'green', color: 'white', padding: '0px', bottom: '17px', borderRadius: '0px', left: '8px', fontSize: '0.6rem' }}
               variant="contained"
-              className={classes.acceptButton}
+              className={clsx(classes.acceptButton, classes.acceptButtonPending)}
               size="small"
+              spinnerSize={16}
               loading={loading}
-			  //PLW DESIGN INSERIDO O handleChangeTab
               onClick={e => handleAcepptTicket(ticket.id)}
             >
               {i18n.t("ticketsList.buttons.accept")}
@@ -509,11 +524,10 @@ const useStyles = makeStyles((theme) => ({
           )}
           {(ticket.status !== "closed") && (
             <ButtonWithSpinner
-              //color="primary"
-              style={{ backgroundColor: 'red', color: 'white', padding: '0px', bottom: '0px', borderRadius: '0px', left: '8px', fontSize: '0.6rem' }}
               variant="contained"
-              className={classes.acceptButton}
+              className={clsx(classes.acceptButton, classes.closeButton)}
               size="small"
+              spinnerSize={16}
               loading={loading}
               onClick={e => handleCloseTicket(ticket.id)}
             >
@@ -523,11 +537,10 @@ const useStyles = makeStyles((theme) => ({
           )}
           {(ticket.status === "closed") && (
             <ButtonWithSpinner
-              //color="primary"
-              style={{ backgroundColor: 'red', color: 'white', padding: '0px', bottom: '0px', borderRadius: '0px', left: '8px', fontSize: '0.6rem' }}
               variant="contained"
-              className={classes.acceptButton}
+              className={clsx(classes.acceptButton, classes.closeButton)}
               size="small"
+              spinnerSize={16}
               loading={loading}
               onClick={e => handleReopenTicket(ticket.id)}
             >
