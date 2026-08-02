@@ -82,11 +82,12 @@ const Routes = () => {
             <Route exact path="/signup" component={Signup} />
 			<Route exact path="/forgetpsw" component={ForgetPassword} /> 
             {/* <Route exact path="/create-company" component={Companies} /> */}
-            <WhatsAppsProvider>
-              <LoggedInLayout>
-                <Route exact path="/" component={Dashboard} isPrivate />
-                <Route
-                  exact
+             <WhatsAppsProvider>
+               <LoggedInLayout>
+                <Switch>
+                 <Route exact path="/" component={Dashboard} isPrivate />
+                 <Route
+                   exact
                   path="/tickets/:ticketId?"
                   component={TicketResponsiveContainer}
                   isPrivate
@@ -159,11 +160,10 @@ const Routes = () => {
                   path="/subscription"
                   component={Subscription}
                   isPrivate
-                />
-                <Route exact path="/chats/:id?" component={Chat} isPrivate />
-                <Route component={NotFound} isPrivate />
-                {showCampaigns && (
-                  <>
+                 />
+                 <Route exact path="/chats/:id?" component={Chat} isPrivate />
+                 {showCampaigns && (
+                   <>
                     <Route
                       exact
                       path="/contact-lists"
@@ -193,11 +193,13 @@ const Routes = () => {
                       path="/campaigns-config"
                       component={CampaignsConfig}
                       isPrivate
-                    />
-                  </>
-                )}
-              </LoggedInLayout>
-            </WhatsAppsProvider>
+                     />
+                   </>
+                 )}
+                 <Route component={NotFound} isPrivate />
+                </Switch>
+               </LoggedInLayout>
+             </WhatsAppsProvider>
            </Switch>
            </React.Suspense>
           <ToastContainer autoClose={3000} />
