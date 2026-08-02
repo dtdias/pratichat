@@ -10,7 +10,6 @@ import {
   Typography,
   Divider,
   MenuItem,
-  IconButton,
   Menu,
   useTheme,
   useMediaQuery,
@@ -32,7 +31,9 @@ import { i18n } from "../translate/i18n";
 import toastError from "../errors/toastError";
 import AnnouncementsPopover from "../components/AnnouncementsPopover";
 
-import logo from "../assets/logo.png";
+import logo from "../assets/pratichat-logo.svg";
+import AccessibleIconButton from "../components/AccessibleIconButton";
+import SkipLink from "../components/SkipLink";
 import { SocketContext } from "../context/Socket/SocketContext";
 import ChatPopover from "../pages/Chat/ChatPopover";
 
@@ -346,9 +347,9 @@ const LoggedInLayout = ({ children, themeToggle }) => {
       >
         <div className={classes.toolbarIcon}>
           <img src={logo} className={classes.logo} alt="logo" />
-          <IconButton onClick={() => setDrawerOpen(!drawerOpen)}>
+          <AccessibleIconButton label={drawerOpen ? "Recolher menu" : "Expandir menu"} onClick={() => setDrawerOpen(!drawerOpen)}>
             <ChevronLeftIcon />
-          </IconButton>
+          </AccessibleIconButton>
         </div>
         <Divider />
         <List className={classes.containerWithScroll}>
@@ -367,18 +368,18 @@ const LoggedInLayout = ({ children, themeToggle }) => {
         color="primary"
       >
         <Toolbar variant="dense" className={classes.toolbar}>
-          <IconButton
-            edge="start"
+           <AccessibleIconButton
+             label="Abrir menu"
+             edge="start"
             variant="contained"
-            aria-label="open drawer"
-            onClick={() => setDrawerOpen(!drawerOpen)}
+             onClick={() => setDrawerOpen(!drawerOpen)}
             className={clsx(
               classes.menuButton,
               drawerOpen && classes.menuButtonHidden
             )}
           >
             <MenuIcon />
-          </IconButton>
+           </AccessibleIconButton>
 
           <Typography
             component="h2"
@@ -399,22 +400,22 @@ const LoggedInLayout = ({ children, themeToggle }) => {
             )}
           </Typography>
 
-          <IconButton edge="start" onClick={toggleColorMode}>
-            {theme.mode === 'dark' ? <Brightness7Icon style={{ color: "white" }} /> : <Brightness4Icon style={{ color: "white" }} />}
-          </IconButton>
+           <AccessibleIconButton edge="start" label={theme.mode === 'dark' ? "Usar tema claro" : "Usar tema escuro"} onClick={toggleColorMode}>
+             {theme.mode === 'dark' ? <Brightness7Icon style={{ color: "white" }} /> : <Brightness4Icon style={{ color: "white" }} />}
+           </AccessibleIconButton>
 
           <NotificationsVolume
             setVolume={setVolume}
             volume={volume}
           />
 
-          <IconButton
-            onClick={handleRefreshPage}
-            aria-label={i18n.t("mainDrawer.appBar.refresh")}
-            color="inherit"
-          >
-            <CachedIcon style={{ color: "white" }} />
-          </IconButton>
+           <AccessibleIconButton
+             label={i18n.t("mainDrawer.appBar.refresh")}
+             onClick={handleRefreshPage}
+             color="inherit"
+           >
+             <CachedIcon style={{ color: "white" }} />
+           </AccessibleIconButton>
 
           {user.id && <NotificationsPopOver volume={volume} />}
 
@@ -423,8 +424,8 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           <ChatPopover />
 
           <div>
-            <IconButton
-              aria-label="account of current user"
+            <AccessibleIconButton
+              label="Abrir menu da conta"
               aria-controls="menu-appbar"
               aria-haspopup="true"
               onClick={handleMenu}
@@ -432,7 +433,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
               style={{ color: "white" }}
             >
               <AccountCircle />
-            </IconButton>
+            </AccessibleIconButton>
             <Menu
               id="menu-appbar"
               anchorEl={anchorEl}
@@ -458,7 +459,8 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           </div>
         </Toolbar>
       </AppBar>
-      <main className={classes.content}>
+       <SkipLink />
+       <main id="main-content" className={classes.content}>
         <div className={classes.appBarSpacer} />
 
         {children ? children : null}

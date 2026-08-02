@@ -1,20 +1,20 @@
 {
-	"short_name": "Atendechat",
-	"name": "Atendechat",
+	"short_name": "Pratichat",
+	"name": "Pratichat | Central de atendimento",
 	"icons": [
 		{
-			"src": "favicon.ico",
-			"sizes": "64x64 32x32 24x24 16x16",
-			"type": "image/x-icon"
+			"src": "pratichat-mark.svg",
+			"sizes": "64x64",
+			"type": "image/svg+xml"
 		},
 		{
-			"src": "/android-chrome-192x192.png",
-			"sizes": "192x192",
-			"type": "image/png"
+			"src": "pratichat-mark.svg",
+			"sizes": "64x64",
+			"type": "image/svg+xml"
 		}
 	],
 	"start_url": ".",
 	"display": "standalone",
-	"theme_color": "#000000",
+	"theme_color": "#024AD8",
 	"background_color": "#ffffff"
 }

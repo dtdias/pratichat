@@ -3,7 +3,7 @@ import Typography from "@material-ui/core/Typography";
 
 export default function Title(props) {
 	return (
-		<Typography variant="h5" color="primary" gutterBottom>
+		<Typography component="h1" variant="h5" color="primary" gutterBottom>
 			{props.children}
 		</Typography>
 	);
