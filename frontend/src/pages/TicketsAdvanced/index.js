@@ -64,7 +64,7 @@ const TicketAdvanced = (props) => {
              {/*<div className={classes.placeholderItem}>{i18n.t("chat.noTicketMessage")}</div>*/}
 			//PLW DESIGN LOGO//
 			<div>
-			<center><img style={{ margin: "0 auto", width: "70%" }} src={logo} alt="logologin" /></center>
+			<center><img style={{ margin: "0 auto", width: "70%" }} src={logo} alt="Pratichat" /></center>
 			</div>
 			//PLW DESIGN LOGO//
 			<br />

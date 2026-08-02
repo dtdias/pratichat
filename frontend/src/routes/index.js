@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { BrowserRouter, Switch } from "react-router-dom";
+import { BrowserRouter, Switch, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 
 import LoggedInLayout from "../layout";
@@ -38,6 +38,29 @@ const Prompts = React.lazy(() => import("../pages/Prompts"));
 const QueueIntegration = React.lazy(() => import("../pages/QueueIntegration"));
 const ForgetPassword = React.lazy(() => import("../pages/ForgetPassWord/"));
 
+const RouteAccessibility = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    const pageName = location.pathname === "/" ? "Dashboard" : "Pratichat";
+    document.title = `${pageName} | Pratichat`;
+    const main = document.getElementById("main-content");
+    if (main) {
+      main.setAttribute("tabindex", "-1");
+      main.focus({ preventScroll: true });
+    }
+  }, [location.pathname]);
+
+  return null;
+};
+
+const NotFound = () => (
+  <section aria-labelledby="not-found-title" style={{ padding: 32 }}>
+    <h1 id="not-found-title">Página não encontrada</h1>
+    <p>O endereço informado não existe no Pratichat.</p>
+  </section>
+);
+
 const Routes = () => {
   const [showCampaigns, setShowCampaigns] = useState(false);
 
@@ -50,6 +73,7 @@ const Routes = () => {
 
   return (
     <BrowserRouter>
+      <RouteAccessibility />
       <AuthProvider>
         <TicketsContextProvider>
            <React.Suspense fallback={<div role="status" aria-live="polite">Carregando página...</div>}>
@@ -137,6 +161,7 @@ const Routes = () => {
                   isPrivate
                 />
                 <Route exact path="/chats/:id?" component={Chat} isPrivate />
+                <Route component={NotFound} isPrivate />
                 {showCampaigns && (
                   <>
                     <Route

@@ -346,7 +346,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
         open={drawerOpen}
       >
         <div className={classes.toolbarIcon}>
-          <img src={logo} className={classes.logo} alt="logo" />
+          <img src={logo} className={classes.logo} alt="Pratichat" />
           <AccessibleIconButton label={drawerOpen ? "Recolher menu" : "Expandir menu"} onClick={() => setDrawerOpen(!drawerOpen)}>
             <ChevronLeftIcon />
           </AccessibleIconButton>

@@ -14,8 +14,11 @@ const useStyles = makeStyles(theme => ({
 const BackdropLoading = () => {
 	const classes = useStyles();
 	return (
-		<Backdrop className={classes.backdrop} open={true}>
-			<CircularProgress color="inherit" />
+		<Backdrop className={classes.backdrop} open={true} aria-busy="true">
+			<CircularProgress color="inherit" role="progressbar" aria-label="Carregando" />
+			<span role="status" aria-live="polite" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+				Carregando página...
+			</span>
 		</Backdrop>
 	);
 };

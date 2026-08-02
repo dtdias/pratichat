@@ -133,11 +133,6 @@ const useStyles = makeStyles((theme) => ({
   acceptButton: {
     position: "absolute",
     right: "108px",
-  },
-
-
-  acceptButton: {
-    position: "absolute",
     left: "50%",
   },
 
