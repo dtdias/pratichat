@@ -1,6 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import IconButton from '@material-ui/core/IconButton';
+import AccessibleIconButton from '../AccessibleIconButton';
 import ListItem from '@material-ui/core/ListItem';
 import ListItemText from '@material-ui/core/ListItemText';
 import ListItemAvatar from '@material-ui/core/ListItemAvatar';
@@ -50,9 +50,9 @@ export default function ContactNotesDialogListItem (props) {
                 }
             />
             <ListItemSecondaryAction>
-                <IconButton onClick={() => handleDelete(note)} edge="end" aria-label="delete">
+                <AccessibleIconButton label="Excluir" onClick={() => handleDelete(note)} edge="end" aria-label="delete">
                     <DeleteIcon />
-                </IconButton>
+                </AccessibleIconButton>
             </ListItemSecondaryAction>
         </ListItem>
     )   

@@ -15,7 +15,7 @@ import DialogTitle from "@material-ui/core/DialogTitle";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import { i18n } from "../../translate/i18n";
 import { head } from "lodash";
 import api from "../../services/api";
@@ -32,8 +32,6 @@ import {
     Select,
 } from "@material-ui/core";
 import ConfirmationModal from "../ConfirmationModal";
-
-const path = require('path');
 
 const useStyles = makeStyles((theme) => ({
     root: {
@@ -124,7 +122,8 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
 
     const handleSaveQuickeMessage = async (values) => {
 
-        const quickemessageData = { ...values, isMedia: true, mediaPath: attachment ? String(attachment.name).replace(/ /g, "_") : values.mediaPath ? path.basename(values.mediaPath).replace(/ /g, "_") : null };
+        const mediaPath = values.mediaPath ? values.mediaPath.split(/[\\/]/).pop() : null;
+        const quickemessageData = { ...values, isMedia: true, mediaPath: attachment ? String(attachment.name).replace(/ /g, "_") : mediaPath ? mediaPath.replace(/ /g, "_") : null };
 
         try {
             if (quickemessageId) {
@@ -274,12 +273,13 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
                                             <Button startIcon={<AttachFileIcon />}>
                                                 {attachment ? attachment.name : quickemessage.mediaName}
                                             </Button>
-                                            <IconButton
+                                            <AccessibleIconButton
+                                                label="Excluir anexo"
                                                 onClick={() => setConfirmationOpen(true)}
                                                 color="secondary"
                                             >
                                                 <DeleteOutlineIcon color="secondary" />
-                                            </IconButton>
+                                            </AccessibleIconButton>
                                         </Grid>
                                     )}
                                 </Grid>

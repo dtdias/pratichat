@@ -2,7 +2,6 @@ import React, { useEffect, useReducer, useState, useContext } from "react";
 
 import {
   Button,
-  IconButton,
   makeStyles,
   Paper,
   Table,
@@ -12,6 +11,7 @@ import {
   TableRow,
   Typography,
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -257,14 +257,16 @@ const Queues = () => {
                     </div>
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Editar fila"
                       size="small"
                       onClick={() => handleEditQueue(queue)}
                     >
                       <Edit />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir fila"
                       size="small"
                       onClick={() => {
                         setSelectedQueue(queue);
@@ -272,7 +274,7 @@ const Queues = () => {
                       }}
                     >
                       <DeleteOutline />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

@@ -1,0 +1,10 @@
+<svg width="280" height="64" viewBox="0 0 280 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">Pratichat</title>
+  <desc id="desc">Marca Pratichat com balão de conversa azul</desc>
+  <rect width="64" height="64" rx="16" fill="#024AD8"/>
+  <path d="M17 22.5C17 18.91 19.91 16 23.5 16H40.5C44.09 16 47 18.91 47 22.5V35.5C47 39.09 44.09 42 40.5 42H31.5L23 48V42H23.5C19.91 42 17 39.09 17 35.5V22.5Z" fill="white"/>
+  <circle cx="26" cy="29" r="2.5" fill="#024AD8"/>
+  <circle cx="32" cy="29" r="2.5" fill="#024AD8"/>
+  <circle cx="38" cy="29" r="2.5" fill="#024AD8"/>
+  <text x="80" y="42" fill="#1A1A1A" font-family="Manrope, Arial, sans-serif" font-size="31" font-weight="700" letter-spacing="-1.2">Pratichat</text>
+</svg>

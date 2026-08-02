@@ -1,12 +1,13 @@
 import axios from "axios";
+import { env } from "../config/env";
 
 const api = axios.create({
-	baseURL: process.env.REACT_APP_BACKEND_URL,
+	baseURL: env.backendUrl,
 	withCredentials: true,
 });
 
 export const openApi = axios.create({
-	baseURL: process.env.REACT_APP_BACKEND_URL
+	baseURL: env.backendUrl
 });
 
 export default api;

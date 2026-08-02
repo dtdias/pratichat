@@ -4,7 +4,8 @@ import Stepper from "@material-ui/core/Stepper";
 import Step from "@material-ui/core/Step";
 import StepLabel from "@material-ui/core/StepLabel";
 import Typography from "@material-ui/core/Typography";
-import { Button, IconButton, StepContent, TextField } from "@material-ui/core";
+import { Button, StepContent, TextField } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import AddIcon from "@material-ui/icons/Add";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import SaveIcon from "@material-ui/icons/Save";
@@ -135,7 +136,8 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
           />
           {option.edition && (
             <>
-              <IconButton
+              <AccessibleIconButton
+                label="Salvar opção"
                 color="primary"
                 variant="outlined"
                 size="small"
@@ -143,8 +145,9 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
                 onClick={() => handleSave(option)}
               >
                 <SaveIcon />
-              </IconButton>
-              <IconButton
+              </AccessibleIconButton>
+              <AccessibleIconButton
+                label="Excluir opção"
                 variant="outlined"
                 color="secondary"
                 size="small"
@@ -152,7 +155,7 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
                 onClick={() => handleDeleteOption(index)}
               >
                 <DeleteOutlineIcon />
-              </IconButton>
+              </AccessibleIconButton>
             </>
           )}
         </>
@@ -162,14 +165,15 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
       <>
         <Typography>
           {option.title !== "" ? option.title : "Título não definido"}
-          <IconButton
+          <AccessibleIconButton
+            label="Editar opção"
             variant="outlined"
             size="small"
             className={classes.button}
             onClick={() => handleEdition(index)}
           >
             <EditIcon />
-          </IconButton>
+          </AccessibleIconButton>
         </Typography>
       </>
     );

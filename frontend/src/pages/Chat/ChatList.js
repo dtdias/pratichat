@@ -1,13 +1,13 @@
 import React, { useContext, useState } from "react";
 import {
   Chip,
-  IconButton,
   List,
   ListItem,
   ListItemSecondaryAction,
   ListItemText,
   makeStyles,
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 
 import { useHistory, useParams } from "react-router-dom";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -143,7 +143,8 @@ export default function ChatList({
                   />
                   {chat.ownerId === user.id && (
                     <ListItemSecondaryAction>
-                      <IconButton
+                      <AccessibleIconButton
+                        label="Editar conversa"
                         onClick={() => {
                           goToMessages(chat).then(() => {
                             handleEditChat(chat);
@@ -155,8 +156,9 @@ export default function ChatList({
                         style={{ marginRight: 5 }}
                       >
                         <EditIcon />
-                      </IconButton>
-                      <IconButton
+                      </AccessibleIconButton>
+                      <AccessibleIconButton
+                        label="Excluir conversa"
                         onClick={() => {
                           setSelectedChat(chat);
                           setConfirmModalOpen(true);
@@ -166,7 +168,7 @@ export default function ChatList({
                         size="small"
                       >
                         <DeleteIcon />
-                      </IconButton>
+                      </AccessibleIconButton>
                     </ListItemSecondaryAction>
                   )}
                 </ListItem>

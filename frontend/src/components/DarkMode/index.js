@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 
 import { makeStyles } from "@material-ui/core/styles";
-import { CssBaseline, IconButton } from "@material-ui/core";
+import { CssBaseline } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import Brightness4Icon from "@material-ui/icons/Brightness4";
 import Brightness7Icon from "@material-ui/icons/Brightness7";
 
@@ -39,7 +40,8 @@ const DarkMode = (props) => {
             {theme === "light" ? (
                 <>
                     <CssBaseline />
-                    <IconButton
+                    <AccessibleIconButton
+                        label="Alternar tema"
                         className={classes.icons}
                         onClick={handleClick}
                         // ref={anchorEl}
@@ -47,12 +49,13 @@ const DarkMode = (props) => {
                         color="inherit"
                     >
                         <Brightness4Icon />
-                    </IconButton>
+                    </AccessibleIconButton>
                 </>
             ) : (
                 <>
                     <CssBaseline />
-                    <IconButton
+                    <AccessibleIconButton
+                        label="Alternar tema"
                         className={classes.icons}
                         onClick={handleClick}
                         // ref={anchorEl}
@@ -60,7 +63,7 @@ const DarkMode = (props) => {
                         color="inherit"
                     >
                         <Brightness7Icon />
-                    </IconButton>
+                    </AccessibleIconButton>
                 </>
             )}
         </>

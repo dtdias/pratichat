@@ -7,7 +7,7 @@ import { SocketContext } from "../../context/Socket/SocketContext";
 import useSound from "use-sound";
 
 import Popover from "@material-ui/core/Popover";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import List from "@material-ui/core/List";
 import ListItem from "@material-ui/core/ListItem";
 import ListItemText from "@material-ui/core/ListItemText";
@@ -223,7 +223,8 @@ const NotificationsPopOver = (volume) => {
 
 	return (
 		<>
-			<IconButton
+			<AccessibleIconButton
+				label="Abrir notificações"
 				onClick={handleClick}
 				ref={anchorEl}
 				aria-label="Open Notifications"
@@ -233,7 +234,7 @@ const NotificationsPopOver = (volume) => {
 				<Badge overlap="rectangular" badgeContent={notifications.length} color="secondary">
 					<ChatIcon />
 				</Badge>
-			</IconButton>
+			</AccessibleIconButton>
 			<Popover
 				disableScrollLock
 				open={isOpen}

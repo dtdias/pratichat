@@ -11,7 +11,7 @@ plataforma, com comunicação em tempo real e arquitetura pronta para Docker.
   <a href="https://github.com/dtdias/pratichat"><img src="https://img.shields.io/badge/status-em%20desenvolvimento-6d28d9?style=flat-square" alt="Status: em desenvolvimento"></a>
   <a href="https://github.com/dtdias/pratichat/blob/dev/docker-compose.yml"><img src="https://img.shields.io/badge/Docker%20Compose-ready-2496ed?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose"></a>
   <img src="https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 20+">
-  <img src="https://img.shields.io/badge/React-17-61dafb?style=flat-square&logo=react&logoColor=111827" alt="React 17">
+  <img src="https://img.shields.io/badge/React-18-61dafb?style=flat-square&logo=react&logoColor=111827" alt="React 18">
   <img src="https://img.shields.io/badge/PostgreSQL-14-4169e1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 14">
   <img src="https://img.shields.io/badge/Redis-7-dc382d?style=flat-square&logo=redis&logoColor=white" alt="Redis 7">
 </p>
@@ -42,6 +42,7 @@ mantém os dados transacionais e Redis sustenta cache e filas de processamento.
 - Dashboard operacional e chat interno.
 - Prompts e integrações com Typebot, N8N, Dialogflow e OpenAI.
 - Notificações e eventos em tempo real com Socket.IO.
+- Interface Pratichat responsiva, com tema claro/escuro e controles acessíveis.
 - Integrações de e-mail, pagamentos e assinaturas.
 - Persistência de sessões e dados em PostgreSQL.
 - Filas e processamento assíncrono com Redis/Bull.
@@ -60,7 +61,7 @@ flowchart LR
 
 | Camada | Tecnologia | Função |
 | --- | --- | --- |
-| Interface | React 17, Material UI, React Query | Aplicação web e experiência de atendimento |
+| Interface | React 18, Vite, Material UI, React Query | Aplicação web e experiência de atendimento |
 | API | Node.js, Express, TypeScript | Regras de negócio, autenticação e REST |
 | Tempo real | Socket.IO | Eventos de tickets, mensagens e sessões |
 | Banco | PostgreSQL 14, Sequelize | Dados da aplicação e migrations |
@@ -85,7 +86,8 @@ docker compose up --build -d
 ```
 
 O Compose inicia frontend, backend, PostgreSQL e Redis. Backend executa
-migrations e seeds automaticamente na primeira inicialização.
+migrations automaticamente. Seeds devem ser executadas manualmente apenas na
+configuração inicial do banco.
 
 ### Acessar
 
@@ -108,6 +110,14 @@ Troque a senha imediatamente em ambientes compartilhados.
 ```powershell
 docker compose ps
 docker compose logs -f backend
+```
+
+### Criar dados iniciais
+
+Após o primeiro `docker compose up`, execute seeds somente em banco novo:
+
+```powershell
+docker compose run --rm --entrypoint sh backend -c "npm run db:seed"
 ```
 
 ### Parar aplicação
@@ -140,6 +150,22 @@ troubleshooting e execução pelo botão F5 do VS Code, consulte
 O runner `.vscode/start-f5.js` inicia backend e frontend localmente. Ele não
 executa migrations nem seeds.
 
+### Interface e acessibilidade
+
+O frontend usa Vite e React 18. A identidade Pratichat segue os tokens de
+`DESIGN.md`, com azul de ação, superfícies claras/escuras, tipografia Manrope,
+foco visível e espaçamento baseado em 4/8px. Controles de ícone usam o
+`AccessibleIconButton`, que fornece nome acessível e tooltip por foco/hover.
+
+Comandos locais:
+
+```powershell
+Set-Location frontend
+npm start
+npm test
+npm run build
+```
+
 ### Comandos úteis
 
 ```powershell
@@ -166,7 +192,8 @@ docker compose down
 | `DB_NAME` | `db_name` | Banco da aplicação |
 | `REDIS_URI` | `redis://:senha@redis:6379` | Conexão com Redis |
 | `JWT_SECRET` | valor secreto | Assinatura de tokens |
-| `REACT_APP_BACKEND_URL` | `http://localhost:8081` | URL da API no frontend |
+| `VITE_BACKEND_URL` | `http://localhost:8081` | URL da API no frontend |
+| `VITE_HOURS_CLOSE_TICKETS_AUTO` | `24` | Prazo de encerramento automático |
 
 Valores de Compose são voltados para desenvolvimento local. Troque senhas,
 segredos JWT, credenciais de e-mail e integrações antes de qualquer uso fora da
@@ -188,6 +215,8 @@ máquina local. Nunca publique arquivos `.env`.
 ├── frontend/
 │   ├── public/
 │   ├── src/
+│   ├── index.html
+│   ├── vite.config.js
 │   ├── Dockerfile
 │   └── package.json
 ├── .vscode/

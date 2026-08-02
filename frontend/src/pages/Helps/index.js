@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { makeStyles, Paper, Typography, Modal, IconButton } from "@material-ui/core";
+import { makeStyles, Paper, Typography, Modal } from "@material-ui/core";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
@@ -61,7 +61,6 @@ const useStyles = makeStyles(theme => ({
     justifyContent: 'center',
   },
   videoModalContent: {
-    outline: 'none',
     width: '90%',
     maxWidth: 1024,
     aspectRatio: '16/9',
@@ -69,6 +68,10 @@ const useStyles = makeStyles(theme => ({
     backgroundColor: 'white',
     borderRadius: theme.spacing(1),
     overflow: 'hidden',
+    '&:focus-visible': {
+      outline: `3px solid ${theme.palette.primary.light}`,
+      outlineOffset: 3,
+    },
   },
 }));
 
@@ -136,7 +139,20 @@ const Helps = () => {
       <>
         <div className={`${classes.mainPaper} ${classes.mainPaperContainer}`}>
           {records.length ? records.map((record, key) => (
-            <Paper key={key} className={`${classes.helpPaper} ${classes.paperHover}`} onClick={() => openVideoModal(record.video)}>
+            <Paper
+              key={key}
+              className={`${classes.helpPaper} ${classes.paperHover}`}
+              component="button"
+              type="button"
+              onClick={() => openVideoModal(record.video)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openVideoModal(record.video);
+                }
+              }}
+              aria-label={`Assistir: ${record.title}`}
+            >
               <img
                 src={`https://img.youtube.com/vi/${record.video}/mqdefault.jpg`}
                 alt="Thumbnail"

@@ -21,7 +21,8 @@ import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
-import { IconButton, InputAdornment } from "@material-ui/core";
+import { InputAdornment } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import { FormControlLabel, Switch } from '@material-ui/core';
 import Select from "@material-ui/core/Select";
 import MenuItem from "@material-ui/core/MenuItem";
@@ -185,13 +186,14 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
 												</InputAdornment>
 											),
 											endAdornment: (
-												<IconButton
-													size="small"
+														<AccessibleIconButton
+															label="Escolher cor"
+														size="small"
 													color="default"
 													onClick={() => setColorPickerModalOpen(!colorPickerModalOpen)}
 												>
 													<Colorize />
-												</IconButton>
+														</AccessibleIconButton>
 											),
 										}}
 										variant="outlined"

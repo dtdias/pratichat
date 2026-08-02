@@ -22,7 +22,6 @@ import ColorPicker from "../ColorPicker";
 import {
   FormControl,
   Grid,
-  IconButton,
   InputAdornment,
   InputLabel,
   MenuItem,
@@ -31,6 +30,7 @@ import {
   Tab,
   Tabs,
 } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import { Colorize } from "@material-ui/icons";
 import { QueueOptions } from "../QueueOptions";
 import SchedulesForm from "../SchedulesForm";
@@ -275,13 +275,14 @@ const QueueModal = ({ open, onClose, queueId }) => {
                           </InputAdornment>
                         ),
                         endAdornment: (
-                          <IconButton
+                          <AccessibleIconButton
+                            label="Escolher cor"
                             size="small"
                             color="default"
                             onClick={() => setColorPickerModalOpen(true)}
                           >
                             <Colorize />
-                          </IconButton>
+                          </AccessibleIconButton>
                         ),
                       }}
                       variant="outlined"

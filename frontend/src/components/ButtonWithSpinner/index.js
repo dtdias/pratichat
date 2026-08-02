@@ -23,10 +23,10 @@ const ButtonWithSpinner = ({ loading, children, ...rest }) => {
 	const classes = useStyles();
 
 	return (
-		<Button className={classes.button} disabled={loading} {...rest}>
+		<Button className={classes.button} disabled={loading} aria-busy={loading || undefined} {...rest}>
 			{children}
 			{loading && (
-				<CircularProgress size={24} className={classes.buttonProgress} />
+				<CircularProgress size={24} className={classes.buttonProgress} aria-label="Carregando" />
 			)}
 		</Button>
 	);

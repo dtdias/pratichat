@@ -1,116 +1,148 @@
-import React, { useState, useEffect } from "react";
-
+import React, { useEffect, useState } from "react";
 import "react-toastify/dist/ReactToastify.css";
 import { QueryClient, QueryClientProvider } from "react-query";
-
 import { ptBR } from "@material-ui/core/locale";
 import { createTheme, ThemeProvider } from "@material-ui/core/styles";
 import { useMediaQuery } from "@material-ui/core";
 import ColorModeContext from "./layout/themeContext";
-import { SocketContext, SocketManager } from './context/Socket/SocketContext';
-
+import { SocketContext, SocketManager } from "./context/Socket/SocketContext";
+import { getDesignTokens } from "./design/tokens";
 import Routes from "./routes";
 
 const queryClient = new QueryClient();
 
 const App = () => {
-    const [locale, setLocale] = useState();
+  const [locale, setLocale] = useState();
+  const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
+  const preferredTheme = window.localStorage.getItem("preferredTheme");
+  const [mode, setMode] = useState(
+    preferredTheme || (prefersDarkMode ? "dark" : "light")
+  );
+  const design = getDesignTokens(mode);
 
-    const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
-    const preferredTheme = window.localStorage.getItem("preferredTheme");
-    const [mode, setMode] = useState(preferredTheme ? preferredTheme : prefersDarkMode ? "dark" : "light");
+  const colorMode = React.useMemo(
+    () => ({
+      toggleColorMode: () => {
+        setMode((previousMode) =>
+          previousMode === "light" ? "dark" : "light"
+        );
+      },
+    }),
+    []
+  );
 
-    const colorMode = React.useMemo(
-        () => ({
-            toggleColorMode: () => {
-                setMode((prevMode) => (prevMode === "light" ? "dark" : "light"));
-            },
-        }),
-        []
-    );
-
-    const theme = createTheme(
-        {
-            scrollbarStyles: {
-                "&::-webkit-scrollbar": {
-                    width: '8px',
-                    height: '8px',
-                },
-                "&::-webkit-scrollbar-thumb": {
-                    boxShadow: 'inset 0 0 6px rgba(0, 0, 0, 0.3)',
-                    backgroundColor: "#682EE3",
-                },
-            },
-            scrollbarStylesSoft: {
-                "&::-webkit-scrollbar": {
-                    width: "8px",
-                },
-                "&::-webkit-scrollbar-thumb": {
-                    backgroundColor: mode === "light" ? "#F3F3F3" : "#333333",
-                },
-            },
-            palette: {
-                type: mode,
-                primary: { main: mode === "light" ? "#682EE3" : "#FFFFFF" },
-                textPrimary: mode === "light" ? "#682EE3" : "#FFFFFF",
-                borderPrimary: mode === "light" ? "#682EE3" : "#FFFFFF",
-                dark: { main: mode === "light" ? "#333333" : "#F3F3F3" },
-                light: { main: mode === "light" ? "#F3F3F3" : "#333333" },
-                tabHeaderBackground: mode === "light" ? "#EEE" : "#666",
-                optionsBackground: mode === "light" ? "#fafafa" : "#333",
-				options: mode === "light" ? "#fafafa" : "#666",
-				fontecor: mode === "light" ? "#128c7e" : "#fff",
-                fancyBackground: mode === "light" ? "#fafafa" : "#333",
-				bordabox: mode === "light" ? "#eee" : "#333",
-				newmessagebox: mode === "light" ? "#eee" : "#333",
-				inputdigita: mode === "light" ? "#fff" : "#666",
-				contactdrawer: mode === "light" ? "#fff" : "#666",
-				announcements: mode === "light" ? "#ededed" : "#333",
-				login: mode === "light" ? "#fff" : "#1C1C1C",
-				announcementspopover: mode === "light" ? "#fff" : "#666",
-				chatlist: mode === "light" ? "#eee" : "#666",
-				boxlist: mode === "light" ? "#ededed" : "#666",
-				boxchatlist: mode === "light" ? "#ededed" : "#333",
-                total: mode === "light" ? "#fff" : "#222",
-                messageIcons: mode === "light" ? "grey" : "#F3F3F3",
-                inputBackground: mode === "light" ? "#FFFFFF" : "#333",
-                barraSuperior: mode === "light" ? "linear-gradient(to right, #682EE3, #682EE3 , #682EE3)" : "#666",
-				boxticket: mode === "light" ? "#EEE" : "#666",
-				campaigntab: mode === "light" ? "#ededed" : "#666",
-				mediainput: mode === "light" ? "#ededed" : "#1c1c1c",
-            },
-            mode,
+  const theme = createTheme(
+    {
+      typography: {
+        fontFamily: design.typography.fontFamily,
+        h1: design.typography.display,
+        h2: design.typography.display,
+        h3: design.typography.display,
+        h4: design.typography.display,
+        h5: design.typography.display,
+        h6: design.typography.display,
+        button: design.typography.button,
+      },
+      scrollbarStyles: {
+        "&::-webkit-scrollbar": { width: 8, height: 8 },
+        "&::-webkit-scrollbar-thumb": {
+          backgroundColor: design.colors.primary,
+          borderRadius: 4,
         },
-        locale
-    );
+      },
+      scrollbarStylesSoft: {
+        "&::-webkit-scrollbar": { width: 8 },
+        "&::-webkit-scrollbar-thumb": {
+          backgroundColor: design.colors.steel,
+        },
+      },
+      palette: {
+        type: mode,
+        primary: {
+          main: design.colors.primary,
+          light: design.colors.primaryBright,
+          dark: design.colors.primaryDeep,
+          contrastText: "#FFFFFF",
+        },
+        secondary: { main: design.colors.ink },
+        error: { main: design.colors.error },
+        success: { main: design.colors.success },
+        textPrimary: design.colors.ink,
+        borderPrimary: design.colors.primary,
+        dark: { main: design.colors.ink },
+        light: { main: design.colors.cloud },
+        tabHeaderBackground: design.colors.fog,
+        optionsBackground: design.colors.cloud,
+        options: design.colors.fog,
+        fontecor: design.colors.primary,
+        fancyBackground: design.colors.cloud,
+        bordabox: design.colors.hairline,
+        newmessagebox: design.colors.cloud,
+        inputdigita: design.colors.canvas,
+        contactdrawer: design.colors.canvas,
+        announcements: design.colors.cloud,
+        login: design.colors.canvas,
+        announcementspopover: design.colors.canvas,
+        chatlist: design.colors.cloud,
+        boxlist: design.colors.fog,
+        boxchatlist: design.colors.cloud,
+        total: design.colors.canvas,
+        messageIcons: design.colors.graphite,
+        inputBackground: design.colors.canvas,
+        barraSuperior: mode === "light" ? design.colors.ink : design.colors.cloud,
+        boxticket: design.colors.fog,
+        campaigntab: design.colors.cloud,
+        mediainput: design.colors.cloud,
+      },
+      mode,
+      overrides: {
+        MuiCssBaseline: {
+          "@global": {
+            "*:focus-visible": {
+              outline: `3px solid ${design.colors.primaryBright}`,
+              outlineOffset: 2,
+            },
+          },
+        },
+        MuiButton: {
+          root: {
+            minHeight: 44,
+            borderRadius: 4,
+            textTransform: "uppercase",
+            letterSpacing: "0.06em",
+          },
+        },
+        MuiIconButton: {
+          root: { minWidth: 44, minHeight: 44 },
+        },
+        MuiPaper: {
+          rounded: { borderRadius: 16 },
+        },
+      },
+    },
+    locale
+  );
 
-    useEffect(() => {
-        const i18nlocale = localStorage.getItem("i18nextLng");
-        const browserLocale =
-            i18nlocale.substring(0, 2) + i18nlocale.substring(3, 5);
+  useEffect(() => {
+    const language = localStorage.getItem("i18nextLng") || "pt-BR";
+    if (language.toLowerCase().startsWith("pt")) setLocale(ptBR);
+  }, []);
 
-        if (browserLocale === "ptBR") {
-            setLocale(ptBR);
-        }
-    }, []);
+  useEffect(() => {
+    window.localStorage.setItem("preferredTheme", mode);
+  }, [mode]);
 
-    useEffect(() => {
-        window.localStorage.setItem("preferredTheme", mode);
-    }, [mode]);
-
-
-
-    return (
-        <ColorModeContext.Provider value={{ colorMode }}>
-            <ThemeProvider theme={theme}>
-                <QueryClientProvider client={queryClient}>
-                  <SocketContext.Provider value={SocketManager}>
-                      <Routes />
-                  </SocketContext.Provider>
-                </QueryClientProvider>
-            </ThemeProvider>
-        </ColorModeContext.Provider>
-    );
+  return (
+    <ColorModeContext.Provider value={{ colorMode }}>
+      <ThemeProvider theme={theme}>
+        <QueryClientProvider client={queryClient}>
+          <SocketContext.Provider value={SocketManager}>
+            <Routes />
+          </SocketContext.Provider>
+        </QueryClientProvider>
+      </ThemeProvider>
+    </ColorModeContext.Provider>
+  );
 };
 
 export default App;

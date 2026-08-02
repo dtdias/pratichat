@@ -2,7 +2,7 @@ import React, { useContext, useState } from "react";
 import { useHistory } from "react-router-dom";
 
 import { makeStyles, createTheme, ThemeProvider } from "@material-ui/core/styles";
-import { IconButton } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import { MoreVert, Replay } from "@material-ui/icons";
 
 import { i18n } from "../../translate/i18n";
@@ -92,15 +92,15 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 			{ticket.status === "open" && (
 				<>
 					<Tooltip title={i18n.t("messagesList.header.buttons.return")}>
-						<IconButton onClick={e => handleUpdateTicketStatus(e, "pending", null)}>
+						<AccessibleIconButton label="Retornar ticket" onClick={e => handleUpdateTicketStatus(e, "pending", null)}>
 							<UndoRoundedIcon />
-						</IconButton>
+						</AccessibleIconButton>
 					</Tooltip>
 					<ThemeProvider theme={customTheme}>
 						<Tooltip title={i18n.t("messagesList.header.buttons.resolve")}>
-							<IconButton onClick={e => handleUpdateTicketStatus(e, "closed", user?.id)} color="primary">
+							<AccessibleIconButton label="Resolver ticket" onClick={e => handleUpdateTicketStatus(e, "closed", user?.id)} color="primary">
 								<CheckCircleIcon />
-							</IconButton>
+							</AccessibleIconButton>
 						</Tooltip>
 					</ThemeProvider>
 					{/* <ButtonWithSpinner
@@ -120,9 +120,9 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 					>
 						{i18n.t("messagesList.header.buttons.resolve")}
 					</ButtonWithSpinner> */}
-					<IconButton onClick={handleOpenTicketOptionsMenu}>
+					<AccessibleIconButton label="Mais opções do ticket" onClick={handleOpenTicketOptionsMenu}>
 						<MoreVert />
-					</IconButton>
+					</AccessibleIconButton>
 					<TicketOptionsMenu
 						ticket={ticket}
 						anchorEl={anchorEl}

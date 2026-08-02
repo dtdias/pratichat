@@ -6,7 +6,7 @@ import List from '@material-ui/core/List';
 import ListItem from '@material-ui/core/ListItem';
 import ListItemText from '@material-ui/core/ListItemText';
 import ListItemSecondaryAction from '@material-ui/core/ListItemSecondaryAction';
-import IconButton from '@material-ui/core/IconButton';
+import AccessibleIconButton from '../../components/AccessibleIconButton';
 import DeleteIcon from '@material-ui/icons/Delete';
 import EditIcon from '@material-ui/icons/Edit';
 
@@ -112,12 +112,12 @@ const ToDoList = () => {
             <ListItem key={index} className={classes.list}>
               <ListItemText primary={task.text} secondary={task.updatedAt.toLocaleString()} />
               <ListItemSecondaryAction>
-                <IconButton onClick={() => handleEditTask(index)}>
+                <AccessibleIconButton label="Editar tarefa" onClick={() => handleEditTask(index)}>
                   <EditIcon />
-                </IconButton>
-                <IconButton onClick={() => handleDeleteTask(index)}>
+                </AccessibleIconButton>
+                <AccessibleIconButton label="Excluir tarefa" onClick={() => handleDeleteTask(index)}>
                   <DeleteIcon />
-                </IconButton>
+                </AccessibleIconButton>
               </ListItemSecondaryAction>
             </ListItem>
           ))}

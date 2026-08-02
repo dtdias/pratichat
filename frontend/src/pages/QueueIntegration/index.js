@@ -11,7 +11,6 @@ import { makeStyles } from "@material-ui/core/styles";
 import {
   Avatar,
   Button,
-  IconButton,
   InputAdornment,
   Paper,
   Table,
@@ -22,6 +21,7 @@ import {
   TextField,
   Tooltip
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 
 import {
   DeleteOutline,
@@ -300,14 +300,16 @@ const QueueIntegration = () => {
                   <TableCell align="center">{integration.id}</TableCell>
                   <TableCell align="center">{integration.name}</TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Editar integração"
                       size="small"
                       onClick={() => handleEditIntegration(integration)}
                     >
                       <Edit color="secondary" />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir integração"
                       size="small"
                       onClick={(e) => {
                         setConfirmModalOpen(true);
@@ -315,7 +317,7 @@ const QueueIntegration = () => {
                       }}
                     >
                       <DeleteOutline color="secondary" />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

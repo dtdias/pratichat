@@ -22,7 +22,7 @@ import {
     makeStyles,
     TextField
 } from "@material-ui/core";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import Typography from "@material-ui/core/Typography";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
@@ -278,16 +278,17 @@ const FilesModal = ({ open, onClose, fileListId, reload }) => {
                                                                     id={`file-upload-${index}`}
                                                                 />
                                                                 <label htmlFor={`file-upload-${index}`}>
-                                                                    <IconButton component="span">
+                                                                    <AccessibleIconButton label="Anexar arquivo" component="span">
                                                                         <AttachFileIcon />
-                                                                    </IconButton>
+                                                                    </AccessibleIconButton>
                                                                 </label>
-                                                                <IconButton
+                                                                <AccessibleIconButton
+                                                                    label="Excluir"
                                                                     size="small"
                                                                     onClick={() => remove(index)}
                                                                 >
                                                                     <DeleteOutlineIcon />
-                                                                </IconButton>    
+                                                                </AccessibleIconButton>    
                                                             </Grid>
                                                             <Grid xs={12} md={12} item>
                                                                 {info.path? info.path : selectedFileNames[index]}                               

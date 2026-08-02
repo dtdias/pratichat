@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useReducer, useState } from "react";
 
 import {
   Button,
-  IconButton,
   Paper,
   Table,
   TableBody,
@@ -11,6 +10,7 @@ import {
   TableRow,
   Typography // Importar Typography do Material-UI
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 
 import { makeStyles } from "@material-ui/core/styles";
 
@@ -246,14 +246,16 @@ const Prompts = () => {
                   <TableCell align="left">{prompt.queue.name}</TableCell>
                   <TableCell align="left">{prompt.maxTokens}</TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Editar"
                       size="small"
                       onClick={() => handleEditPrompt(prompt)}
                     >
                       <Edit />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir"
                       size="small"
                       onClick={() => {
                         setSelectedPrompt(prompt);
@@ -261,7 +263,7 @@ const Prompts = () => {
                       }}
                     >
                       <DeleteOutline />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

@@ -11,7 +11,7 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -283,26 +283,29 @@ const ContactLists = () => {
                   </TableCell>
                   <TableCell align="center">
                     <a href={planilhaExemplo} download="planilha.xlsx">
-                      <IconButton size="small" title="Baixar Planilha Exemplo">
+                      <AccessibleIconButton label="Baixar planilha de exemplo" size="small" title="Baixar Planilha Exemplo">
                         <DownloadIcon />
-                      </IconButton>
+                      </AccessibleIconButton>
                     </a>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Ver contatos"
                       size="small"
                       onClick={() => goToContacts(contactList.id)}
                     >
                       <PeopleIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Editar lista de contatos"
                       size="small"
                       onClick={() => handleEditContactList(contactList)}
                     >
                       <EditIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir lista de contatos"
                       size="small"
                       onClick={(e) => {
                         setConfirmModalOpen(true);
@@ -310,7 +313,7 @@ const ContactLists = () => {
                       }}
                     >
                       <DeleteOutlineIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

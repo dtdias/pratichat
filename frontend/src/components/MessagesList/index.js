@@ -8,9 +8,9 @@ import {
   Button,
   CircularProgress,
   Divider,
-  IconButton,
   makeStyles,
 } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 
 import {
   AccessTime,
@@ -675,7 +675,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div className={classes.messageCenter}>
-                <IconButton
+                <AccessibleIconButton
+                  label="Abrir ações da mensagem"
                   variant="contained"
                   size="small"
                   id="messageActionsButton"
@@ -684,7 +685,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   onClick={(e) => handleOpenMessageOptionsMenu(e, message)}
                 >
                   <ExpandMore />
-                </IconButton>
+                </AccessibleIconButton>
                 {isGroup && (
                   <span className={classes.messageContactName}>
                     {message.contact?.name}
@@ -707,7 +708,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div className={classes.messageLeft}>
-                <IconButton
+                <AccessibleIconButton
+                  label="Abrir ações da mensagem"
                   variant="contained"
                   size="small"
                   id="messageActionsButton"
@@ -716,7 +718,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   onClick={(e) => handleOpenMessageOptionsMenu(e, message)}
                 >
                   <ExpandMore />
-                </IconButton>
+                </AccessibleIconButton>
                 {isGroup && (
                   <span className={classes.messageContactName}>
                     {message.contact?.name}
@@ -758,7 +760,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div className={classes.messageRight}>
-                <IconButton
+                <AccessibleIconButton
+                  label="Abrir ações da mensagem"
                   variant="contained"
                   size="small"
                   id="messageActionsButton"
@@ -767,7 +770,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   onClick={(e) => handleOpenMessageOptionsMenu(e, message)}
                 >
                   <ExpandMore />
-                </IconButton>
+                </AccessibleIconButton>
                 {(message.mediaUrl || message.mediaType === "locationMessage" || message.mediaType === "vcard"
                   //|| message.mediaType === "multi_vcard" 
                 ) && checkMessageMedia(message)}

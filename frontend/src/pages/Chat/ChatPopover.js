@@ -11,13 +11,13 @@ import Popover from "@material-ui/core/Popover";
 import ForumIcon from "@material-ui/icons/Forum";
 import {
   Badge,
-  IconButton,
   List,
   ListItem,
   ListItemText,
   Paper,
   Typography,
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import api from "../../services/api";
 import { isArray } from "lodash";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -223,7 +223,8 @@ export default function ChatPopover() {
 
   return (
     <div>
-      <IconButton
+      <AccessibleIconButton
+        label="Abrir conversas"
         aria-describedby={id}
         variant="contained"
         color={invisible ? "default" : "inherit"}
@@ -233,7 +234,7 @@ export default function ChatPopover() {
         <Badge color="secondary" variant="dot" invisible={invisible}>
           <ForumIcon />
         </Badge>
-      </IconButton>
+      </AccessibleIconButton>
       <Popover
         id={id}
         open={open}

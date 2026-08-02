@@ -11,7 +11,7 @@ import InputBase from "@material-ui/core/InputBase";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import { green } from "@material-ui/core/colors";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import MoodIcon from "@material-ui/icons/Mood";
 import SendIcon from "@material-ui/icons/Send";
 import CancelIcon from "@material-ui/icons/Cancel";
@@ -329,14 +329,15 @@ const MessageInput = ({ ticketStatus }) => {
 						{message.body}
 					</div>
 				</div>
-				<IconButton
+				<AccessibleIconButton
+					label="Fechar resposta"
 					aria-label="showRecorder"
 					component="span"
 					disabled={loading || ticketStatus !== "open"}
 					onClick={() => setReplyingMessage(null)}
 				>
 					<ClearIcon className={classes.sendMessageIcons} />
-				</IconButton>
+				</AccessibleIconButton>
 			</div>
 		);
 	};
@@ -344,13 +345,14 @@ const MessageInput = ({ ticketStatus }) => {
 	if (medias.length > 0)
 		return (
 			<Paper elevation={0} square className={classes.viewMediaInputWrapper}>
-				<IconButton
+				<AccessibleIconButton
+					label="Cancelar envio"
 					aria-label="cancel-upload"
 					component="span"
 					onClick={e => setMedias([])}
 				>
 					<CancelIcon className={classes.sendMessageIcons} />
-				</IconButton>
+				</AccessibleIconButton>
 
 				{loading ? (
 					<div>
@@ -362,14 +364,15 @@ const MessageInput = ({ ticketStatus }) => {
 						{/* <img src={media.preview} alt=""></img> */}
 					</span>
 				)}
-				<IconButton
+				<AccessibleIconButton
+					label="Enviar arquivo"
 					aria-label="send-upload"
 					component="span"
 					onClick={handleUploadMedia}
 					disabled={loading}
 				>
 					<SendIcon className={classes.sendMessageIcons} />
-				</IconButton>
+				</AccessibleIconButton>
 			</Paper>
 		);
 	else {
@@ -377,14 +380,15 @@ const MessageInput = ({ ticketStatus }) => {
 			<Paper square elevation={0} className={classes.mainWrapper}>
 				{replyingMessage && renderReplyingMessage(replyingMessage)}
 				<div className={classes.newMessageBox}>
-					<IconButton
+					<AccessibleIconButton
+						label="Abrir seletor de emojis"
 						aria-label="emojiPicker"
 						component="span"
 						disabled={loading || recording || ticketStatus !== "open"}
 						onClick={e => setShowEmoji(prevState => !prevState)}
 					>
 						<MoodIcon className={classes.sendMessageIcons} />
-					</IconButton>
+					</AccessibleIconButton>
 					{showEmoji ? (
 						<div className={classes.emojiBox}>
 							<Picker
@@ -405,13 +409,14 @@ const MessageInput = ({ ticketStatus }) => {
 						onChange={handleChangeMedias}
 					/>
 					<label htmlFor="upload-button">
-						<IconButton
+						<AccessibleIconButton
+							label="Anexar arquivo"
 							aria-label="upload"
 							component="span"
 							disabled={loading || recording || ticketStatus !== "open"}
 						>
 							<AttachFileIcon className={classes.sendMessageIcons} />
-						</IconButton>
+						</AccessibleIconButton>
 					</label>
 					<FormControlLabel
 						style={{ marginRight: 7, color: "gray" }}
@@ -458,17 +463,19 @@ const MessageInput = ({ ticketStatus }) => {
 						/>
 					</div>
 					{inputMessage ? (
-						<IconButton
+						<AccessibleIconButton
+							label="Enviar mensagem"
 							aria-label="sendMessage"
 							component="span"
 							onClick={handleSendMessage}
 							disabled={loading}
 						>
 							<SendIcon className={classes.sendMessageIcons} />
-						</IconButton>
+						</AccessibleIconButton>
 					) : recording ? (
 						<div className={classes.recorderWrapper}>
-							<IconButton
+							<AccessibleIconButton
+								label="Cancelar gravação"
 								aria-label="cancelRecording"
 								component="span"
 								fontSize="large"
@@ -476,7 +483,7 @@ const MessageInput = ({ ticketStatus }) => {
 								onClick={handleCancelAudio}
 							>
 								<HighlightOffIcon className={classes.cancelAudioIcon} />
-							</IconButton>
+							</AccessibleIconButton>
 							{loading ? (
 								<div>
 									<CircularProgress className={classes.audioLoading} />
@@ -485,24 +492,26 @@ const MessageInput = ({ ticketStatus }) => {
 								<RecordingTimer />
 							)}
 
-							<IconButton
+							<AccessibleIconButton
+								label="Enviar áudio gravado"
 								aria-label="sendRecordedAudio"
 								component="span"
 								onClick={handleUploadAudio}
 								disabled={loading}
 							>
 								<CheckCircleOutlineIcon className={classes.sendAudioIcon} />
-							</IconButton>
+							</AccessibleIconButton>
 						</div>
 					) : (
-						<IconButton
+						<AccessibleIconButton
+							label="Iniciar gravação"
 							aria-label="showRecorder"
 							component="span"
 							disabled={loading || ticketStatus !== "open"}
 							onClick={handleStartRecording}
 						>
 							<MicIcon className={classes.sendMessageIcons} />
-						</IconButton>
+						</AccessibleIconButton>
 					)}
 				</div>
 			</Paper>

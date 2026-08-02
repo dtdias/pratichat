@@ -102,8 +102,8 @@ Backend: `http://localhost:8081`.
 Crie `frontend/.env`:
 
 ```dotenv
-REACT_APP_BACKEND_URL=http://localhost:8081
-REACT_APP_HOURS_CLOSE_TICKETS_AUTO=24
+VITE_BACKEND_URL=http://localhost:8081
+VITE_HOURS_CLOSE_TICKETS_AUTO=24
 ```
 
 Instale dependências e gere build:
@@ -111,7 +111,7 @@ Instale dependências e gere build:
 ```powershell
 Set-Location frontend
 npm install --legacy-peer-deps --ignore-scripts
-cmd /c "set NODE_OPTIONS=--openssl-legacy-provider&&set GENERATE_SOURCEMAP=false&&node_modules\.bin\react-scripts.cmd build"
+npm run build
 ```
 
 Sirva o build em outro terminal:
@@ -132,7 +132,12 @@ docker compose up --build
 ```
 
 Acesse `http://localhost:3001`. Backend fica em `http://localhost:8081`.
-Migrations e seeds rodam automaticamente na inicialização do backend.
+Migrations rodam automaticamente na inicialização do backend. Seeds rodam
+manualmente apenas na configuração inicial:
+
+```powershell
+docker compose run --rm --entrypoint sh backend -c "npm run db:seed"
+```
 
 Parar containers sem apagar dados:
 
@@ -149,14 +154,11 @@ docker compose down -v
 Compose usa volumes `postgres-data`, `redis-data` e `backend-public` para
 preservar banco, filas e arquivos enviados.
 
-O script original de desenvolvimento usa sintaxe de variável de ambiente do
-Linux. No Windows, o servidor Express acima é o caminho validado para servir o
-build. Para tentar hot reload:
+Para executar frontend com hot reload usando Vite:
 
 ```powershell
 $env:PORT="3001"
-$env:NODE_OPTIONS="--openssl-legacy-provider"
-npm exec -- react-scripts start
+npm start
 ```
 
 ## Executar com F5 no VS Code
@@ -200,7 +202,8 @@ npm test
 Frontend:
 
 ```powershell
-cmd /c "set NODE_OPTIONS=--openssl-legacy-provider&&set GENERATE_SOURCEMAP=false&&node_modules\.bin\react-scripts.cmd build"
+npm run build
+npm test
 ```
 
 Parar infraestrutura:
@@ -225,7 +228,7 @@ Get-NetTCPConnection -LocalPort 3001,5432,6379,8081 -ErrorAction SilentlyContinu
 ```
 
 Se mudar a porta do backend, altere `PORT`, `BACKEND_URL` e
-`REACT_APP_BACKEND_URL`.
+`VITE_BACKEND_URL`.
 
 ### Migration falha em constraint duplicada
 

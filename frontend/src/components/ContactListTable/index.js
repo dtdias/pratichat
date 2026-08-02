@@ -6,8 +6,8 @@ import {
   TableBody,
   TableCell,
   TableRow,
-  IconButton,
 } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import {
   Edit as EditIcon,
   DeleteOutline as DeleteOutlineIcon,
@@ -52,20 +52,21 @@ function ContactListsTable(props) {
           <TableCell align="center"></TableCell>
           {!readOnly ? (
             <TableCell align="center">
-              <IconButton size="small">
+              <AccessibleIconButton label="Ver contatos" size="small">
                 <PeopleIcon />
-              </IconButton>
+              </AccessibleIconButton>
 
-              <IconButton size="small" onClick={() => handleEdit(contactList)}>
+              <AccessibleIconButton label="Editar" size="small" onClick={() => handleEdit(contactList)}>
                 <EditIcon />
-              </IconButton>
+              </AccessibleIconButton>
 
-              <IconButton
+              <AccessibleIconButton
+                label="Excluir"
                 size="small"
                 onClick={() => handleDelete(contactList)}
               >
                 <DeleteOutlineIcon />
-              </IconButton>
+              </AccessibleIconButton>
             </TableCell>
           ) : null}
         </TableRow>

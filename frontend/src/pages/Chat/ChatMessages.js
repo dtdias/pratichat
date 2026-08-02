@@ -2,13 +2,13 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import {
   Box,
   FormControl,
-  IconButton,
   Input,
   InputAdornment,
   makeStyles,
   Paper,
   Typography,
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import SendIcon from "@material-ui/icons/Send";
 
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -163,7 +163,8 @@ export default function ChatMessages({
             className={classes.input}
             endAdornment={
               <InputAdornment position="end">
-                <IconButton
+                <AccessibleIconButton
+                  label="Enviar mensagem"
                   onClick={() => {
                     if (contentMessage.trim() !== "") {
                       handleSendMessage(contentMessage);
@@ -173,7 +174,7 @@ export default function ChatMessages({
                   className={classes.buttonSend}
                 >
                   <SendIcon />
-                </IconButton>
+                </AccessibleIconButton>
               </InputAdornment>
             }
           />

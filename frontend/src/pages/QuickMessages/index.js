@@ -9,7 +9,7 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -295,15 +295,17 @@ const Quickemessages = () => {
                     {quickemessage.mediaName ?? i18n.t("quickMessages.noAttachment")}
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Editar mensagem rápida"
                       size="small"
                       onClick={() => handleEditQuickemessage(quickemessage)}
                     >
                       <EditIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
 
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir mensagem rápida"
                       size="small"
                       onClick={(e) => {
                         setConfirmModalOpen(true);
@@ -311,7 +313,7 @@ const Quickemessages = () => {
                       }}
                     >
                       <DeleteOutlineIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

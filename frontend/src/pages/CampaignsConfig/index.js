@@ -16,7 +16,6 @@ import {
   Button,
   FormControl,
   Grid,
-  IconButton,
   InputLabel,
   MenuItem,
   Select,
@@ -28,6 +27,7 @@ import {
   TextField,
   Typography,
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 
 const useStyles = makeStyles((theme) => ({
@@ -295,7 +295,8 @@ const CampaignsConfig = () => {
                       settings.variables.map((v, k) => (
                         <TableRow key={k}>
                           <TableCell>
-                            <IconButton
+                            <AccessibleIconButton
+                              label="Excluir variável"
                               size="small"
                               onClick={() => {
                                 setSelectedKey(v.key);
@@ -303,7 +304,7 @@ const CampaignsConfig = () => {
                               }}
                             >
                               <DeleteOutlineIcon />
-                            </IconButton>
+                            </AccessibleIconButton>
                           </TableCell>
                           <TableCell>{"{" + v.key + "}"}</TableCell>
                           <TableCell>{v.value}</TableCell>

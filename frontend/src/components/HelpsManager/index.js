@@ -9,8 +9,8 @@ import {
     TableBody,
     TableCell,
     TableRow,
-    IconButton
 } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import { Formik, Form, Field } from 'formik';
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import ConfirmationModal from "../ConfirmationModal";
@@ -160,9 +160,9 @@ export function HelpsManagerGrid (props) {
                 {records.map((row) => (
                     <TableRow key={row.id}>
                         <TableCell align="center" style={{width: '1%'}}>
-                            <IconButton onClick={() => onSelect(row)} aria-label="delete">
+                            <AccessibleIconButton label="Editar" onClick={() => onSelect(row)} aria-label="delete">
                                 <EditIcon />
-                            </IconButton>
+                            </AccessibleIconButton>
                         </TableCell>
                         <TableCell align="left">{row.title || '-'}</TableCell>
                         <TableCell align="left">{row.description || '-'}</TableCell>

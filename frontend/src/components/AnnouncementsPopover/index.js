@@ -8,7 +8,6 @@ import Notifications from "@material-ui/icons/Notifications"
 import {
   Avatar,
   Badge,
-  IconButton,
   List,
   ListItem,
   ListItemAvatar,
@@ -22,10 +21,12 @@ import {
   Button,
   DialogContentText,
 } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import api from "../../services/api";
 import { isArray } from "lodash";
 import moment from "moment";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import { env } from "../../config/env";
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -40,7 +41,7 @@ const useStyles = makeStyles((theme) => ({
 
 function AnnouncementDialog({ announcement, open, handleClose }) {
   const getMediaPath = (filename) => {
-    return `${process.env.REACT_APP_BACKEND_URL}/public/${filename}`;
+    return `${env.backendUrl}/public/${filename}`;
   };
   return (
     <Dialog
@@ -225,7 +226,7 @@ export default function AnnouncementsPopover() {
   };
 
   const getMediaPath = (filename) => {
-    return `${process.env.REACT_APP_BACKEND_URL}/public/${filename}`;
+    return `${env.backendUrl}/public/${filename}`;
   };
 
   const handleShowAnnouncementDialog = (record) => {
@@ -244,7 +245,8 @@ export default function AnnouncementsPopover() {
         open={showAnnouncementDialog}
         handleClose={() => setShowAnnouncementDialog(false)}
       />
-      <IconButton
+      <AccessibleIconButton
+        label="Abrir notificações"
         variant="contained"
         aria-describedby={id}
         onClick={handleClick}
@@ -257,7 +259,7 @@ export default function AnnouncementsPopover() {
         >
           <Notifications />
         </Badge>
-      </IconButton>
+      </AccessibleIconButton>
       <Popover
         id={id}
         open={open}

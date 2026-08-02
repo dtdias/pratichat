@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 
 import { makeStyles } from "@material-ui/core/styles";
 import Typography from "@material-ui/core/Typography";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import CloseIcon from "@material-ui/icons/Close";
 import Drawer from "@material-ui/core/Drawer";
 import Link from "@material-ui/core/Link";
@@ -113,9 +113,9 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 				}}
 			>
 				<div className={classes.header}>
-					<IconButton onClick={handleDrawerClose}>
+					<AccessibleIconButton label="Fechar" onClick={handleDrawerClose}>
 						<CloseIcon />
-					</IconButton>
+					</AccessibleIconButton>
 					<Typography style={{ justifySelf: "center" }}>
 						{i18n.t("contactDrawer.header")}
 					</Typography>
