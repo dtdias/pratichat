@@ -17,7 +17,7 @@ import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
 
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
 import api from "../../services/api";
@@ -336,7 +336,8 @@ const Contacts = () => {
                   <TableCell align="center">{contact.number}</TableCell>
                   <TableCell align="center">{contact.email}</TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Criar ticket"
                       size="small"
                       onClick={() => {
                         setContactTicket(contact);
@@ -344,18 +345,20 @@ const Contacts = () => {
                       }}
                     >
                       <WhatsAppIcon />
-                    </IconButton>
-                    <IconButton
+                    </AccessibleIconButton>
+                    <AccessibleIconButton
+                      label="Editar contato"
                       size="small"
                       onClick={() => hadleEditContact(contact.id)}
                     >
                       <EditIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
                     <Can
                       role={user.profile}
                       perform="contacts-page:deleteContact"
                       yes={() => (
-                        <IconButton
+                        <AccessibleIconButton
+                          label="Excluir contato"
                           size="small"
                           onClick={(e) => {
                             setConfirmOpen(true);
@@ -363,7 +366,7 @@ const Contacts = () => {
                           }}
                         >
                           <DeleteOutlineIcon />
-                        </IconButton>
+                        </AccessibleIconButton>
                       )}
                     />
                   </TableCell>

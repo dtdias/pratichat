@@ -6,8 +6,8 @@ import {
     TableBody,
     TableCell,
     TableRow,
-    IconButton
 } from '@material-ui/core';
+import AccessibleIconButton from '../AccessibleIconButton';
 import {
     Edit as EditIcon,
     DeleteOutline as DeleteOutlineIcon
@@ -45,19 +45,21 @@ function QuickMessagesTable(props) {
                     <TableCell align="left">{message.message}</TableCell>
                     { !readOnly ? (
                         <TableCell align="center">
-                            <IconButton
+                            <AccessibleIconButton
+                                label="Editar"
                                 size="small"
                                 onClick={() => handleEdit(message)}
                             >
                                 <EditIcon />
-                            </IconButton>
+                            </AccessibleIconButton>
 
-                            <IconButton
+                            <AccessibleIconButton
+                                label="Excluir"
                                 size="small"
                                 onClick={() => handleDelete(message)}
                             >
                                 <DeleteOutlineIcon />
-                            </IconButton>
+                            </AccessibleIconButton>
                         </TableCell>
                     ) : null}
                 </TableRow>

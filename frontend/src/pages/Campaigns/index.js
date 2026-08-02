@@ -13,7 +13,7 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -369,39 +369,44 @@ const Campaigns = () => {
                   </TableCell>
                   <TableCell align="center">
                     {campaign.status === "EM_ANDAMENTO" && (
-                      <IconButton
+                      <AccessibleIconButton
+                        label="Parar campanha"
                         onClick={() => cancelCampaign(campaign)}
                         title="Parar Campanha"
                         size="small"
                       >
                         <PauseCircleOutlineIcon />
-                      </IconButton>
+                      </AccessibleIconButton>
                     )}
                     {campaign.status === "CANCELADA" && (
-                      <IconButton
+                      <AccessibleIconButton
+                        label="Reiniciar campanha"
                         onClick={() => restartCampaign(campaign)}
                         title="Parar Campanha"
                         size="small"
                       >
                         <PlayCircleOutlineIcon />
-                      </IconButton>
+                      </AccessibleIconButton>
                     )}
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Ver relatório"
                       onClick={() =>
                         history.push(`/campaign/${campaign.id}/report`)
                       }
                       size="small"
                     >
                       <DescriptionIcon />
-                    </IconButton>
-                    <IconButton
+                    </AccessibleIconButton>
+                    <AccessibleIconButton
+                      label="Editar"
                       size="small"
                       onClick={() => handleEditCampaign(campaign)}
                     >
                       <EditIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir"
                       size="small"
                       onClick={(e) => {
                         setConfirmModalOpen(true);
@@ -409,7 +414,7 @@ const Campaigns = () => {
                       }}
                     >
                       <DeleteOutlineIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

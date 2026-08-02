@@ -13,7 +13,7 @@ import DialogActions from "@material-ui/core/DialogActions";
 import DialogContent from "@material-ui/core/DialogContent";
 import DialogTitle from "@material-ui/core/DialogTitle";
 import Typography from "@material-ui/core/Typography";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import CircularProgress from "@material-ui/core/CircularProgress";
 
@@ -224,12 +224,13 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 															margin="dense"
 															className={classes.textField}
 														/>
-														<IconButton
-															size="small"
+                                                            <AccessibleIconButton
+                                                            label="Excluir"
+                                                            size="small"
 															onClick={() => remove(index)}
 														>
 															<DeleteOutlineIcon />
-														</IconButton>
+															</AccessibleIconButton>
 													</div>
 												))}
 											<div className={classes.extraAttr}>

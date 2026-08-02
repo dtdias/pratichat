@@ -9,7 +9,6 @@ import {
 	TableBody,
 	TableRow,
 	TableCell,
-	IconButton,
 	Table,
 	TableHead,
 	Paper,
@@ -17,6 +16,7 @@ import {
 	Typography,
 	CircularProgress,
 } from "@material-ui/core";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import {
 	Edit,
 	CheckCircle,
@@ -403,21 +403,23 @@ const Connections = () => {
 												perform="connections-page:editOrDeleteConnection"
 												yes={() => (
 													<TableCell align="center">
-														<IconButton
-															size="small"
+						<AccessibleIconButton
+							label="Editar conexão"
+							size="small"
 															onClick={() => handleEditWhatsApp(whatsApp)}
 														>
 															<Edit />
-														</IconButton>
+										</AccessibleIconButton>
 
-														<IconButton
-															size="small"
+						<AccessibleIconButton
+							label="Excluir conexão"
+							size="small"
 															onClick={e => {
 																handleOpenConfirmationModal("delete", whatsApp.id);
 															}}
 														>
 															<DeleteOutline />
-														</IconButton>
+										</AccessibleIconButton>
 													</TableCell>
 												)}
 											/>

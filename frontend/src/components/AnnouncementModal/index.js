@@ -15,7 +15,7 @@ import DialogTitle from "@material-ui/core/DialogTitle";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 
 import { i18n } from "../../translate/i18n";
 import { head } from "lodash";
@@ -280,12 +280,13 @@ const AnnouncementModal = ({ open, onClose, announcementId, reload }) => {
                       <Button startIcon={<AttachFileIcon />}>
                         {attachment ? attachment.name : announcement.mediaName}
                       </Button>
-                      <IconButton
+                      <AccessibleIconButton
+                        label="Excluir anexo"
                         onClick={() => setConfirmationOpen(true)}
                         color="secondary"
                       >
                         <DeleteOutlineIcon />
-                      </IconButton>
+                      </AccessibleIconButton>
                     </Grid>
                   )}
                 </Grid>

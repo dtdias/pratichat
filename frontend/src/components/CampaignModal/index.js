@@ -8,7 +8,7 @@ import { head } from "lodash";
 import { makeStyles } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
 import Button from "@material-ui/core/Button";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import TextField from "@material-ui/core/TextField";
 import Dialog from "@material-ui/core/Dialog";
 import DialogActions from "@material-ui/core/DialogActions";
@@ -692,12 +692,13 @@ const CampaignModal = ({
                           : campaign.mediaName}
                       </Button>
                       {campaignEditable && (
-                        <IconButton
+                        <AccessibleIconButton
+                          label="Excluir anexo"
                           onClick={() => setConfirmationOpen(true)}
                           color="secondary"
                         >
                           <DeleteOutlineIcon />
-                        </IconButton>
+                        </AccessibleIconButton>
                       )}
                     </Grid>
                   )}

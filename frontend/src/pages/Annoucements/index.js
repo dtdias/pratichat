@@ -10,7 +10,7 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -327,14 +327,16 @@ const Announcements = () => {
                     {announcement.status ? i18n.t("announcements.active") : i18n.t("announcements.inactive")}
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Editar"
                       size="small"
                       onClick={() => handleEditAnnouncement(announcement)}
                     >
                       <EditIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
 
-                    <IconButton
+                    <AccessibleIconButton
+                      label="Excluir"
                       size="small"
                       onClick={(e) => {
                         setConfirmModalOpen(true);
@@ -342,7 +344,7 @@ const Announcements = () => {
                       }}
                     >
                       <DeleteOutlineIcon />
-                    </IconButton>
+                    </AccessibleIconButton>
                   </TableCell>
                 </TableRow>
               ))}

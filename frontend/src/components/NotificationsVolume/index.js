@@ -1,7 +1,7 @@
 import React, { useState, useRef } from "react";
 
 import Popover from "@material-ui/core/Popover";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../AccessibleIconButton";
 import List from "@material-ui/core/List";
 import { makeStyles } from "@material-ui/core/styles";
 import VolumeUpIcon from "@material-ui/icons/VolumeUp";
@@ -55,7 +55,8 @@ const NotificationsVolume = ({ volume, setVolume }) => {
 
     return (
         <>
-            <IconButton
+            <AccessibleIconButton
+                label="Abrir volume das notificações"
                 className={classes.icons}
                 onClick={handleClick}
                 ref={anchorEl}
@@ -64,7 +65,7 @@ const NotificationsVolume = ({ volume, setVolume }) => {
                 // color="secondary"
             >
                 <VolumeUpIcon color="inherit" />
-            </IconButton>
+            </AccessibleIconButton>
             <Popover
                 disableScrollLock
                 open={isOpen}

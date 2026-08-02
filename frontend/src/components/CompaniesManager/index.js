@@ -12,9 +12,9 @@ import {
   TableBody,
   TableCell,
   TableRow,
-  IconButton,
   Select,
 } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import { Formik, Form, Field } from "formik";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import ConfirmationModal from "../ConfirmationModal";
@@ -465,9 +465,9 @@ export function CompaniesManagerGrid(props) {
           {records.map((row, key) => (
             <TableRow style={rowStyle(row)} key={key}>
               <TableCell align="center" style={{ width: "1%" }}>
-                <IconButton onClick={() => onSelect(row)} aria-label="delete">
+                <AccessibleIconButton label="Editar" onClick={() => onSelect(row)} aria-label="delete">
                   <EditIcon />
-                </IconButton>
+                </AccessibleIconButton>
               </TableCell>
               <TableCell align="left">{row.name || "-"}</TableCell>
               <TableCell align="left">{row.email || "-"}</TableCell>

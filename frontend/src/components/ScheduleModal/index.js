@@ -19,7 +19,8 @@ import { i18n } from "../../translate/i18n";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
-import { FormControl, Grid, IconButton } from "@material-ui/core";
+import { FormControl, Grid } from "@material-ui/core";
+import AccessibleIconButton from "../AccessibleIconButton";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import moment from "moment"
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -323,12 +324,13 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 										<Button startIcon={<AttachFile />}>
 											{attachment ? attachment.name : schedule.mediaName}
 										</Button>
-										<IconButton
-											onClick={() => setConfirmationOpen(true)}
+						<AccessibleIconButton
+							label="Excluir anexo"
+							onClick={() => setConfirmationOpen(true)}
 											color="secondary"
 										>
 											<DeleteOutline color="secondary" />
-										</IconButton>
+										</AccessibleIconButton>
 									</Grid>
 								)}
 							</DialogContent>
