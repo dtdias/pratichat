@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import qs from "query-string";
-import IconButton from "@material-ui/core/IconButton";
+import AccessibleIconButton from "../../components/AccessibleIconButton";
 import VisibilityIcon from "@material-ui/icons/Visibility";
 import VisibilityOffIcon from "@material-ui/icons/VisibilityOff";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -25,6 +25,7 @@ import { toast } from 'react-toastify';
 import toastError from '../../errors/toastError';
 import 'react-toastify/dist/ReactToastify.css';
 import { BrowserRouter as Router, Route, Switch } from "react-router-dom";
+import { env } from "../../config/env";
 
 const useStyles = makeStyles((theme) => ({
   root: {
@@ -107,7 +108,7 @@ const handleSendEmail = async (values) => {
   const email = values.email;
   try {
     const response = await api.post(
-      `${process.env.REACT_APP_BACKEND_URL}/forgetpassword/${email}`
+      `${env.backendUrl}/forgetpassword/${email}`
     );
     console.log("API Response:", response.data);
 
@@ -131,7 +132,7 @@ const handleSendEmail = async (values) => {
     if (newPassword === confirmPassword) {
       try {
         await api.post(
-          `${process.env.REACT_APP_BACKEND_URL}/resetpasswords/${email}/${token}/${newPassword}`
+          `${env.backendUrl}/resetpasswords/${email}/${token}/${newPassword}`
         );
         setError(""); // Limpe o erro se não houver erro
         toast.success(i18n.t("Senha redefinida com sucesso."));
@@ -252,7 +253,8 @@ const handleSendEmail = async (values) => {
                           InputProps={{
                             endAdornment: (
                               <InputAdornment position="end">
-                                <IconButton
+                                <AccessibleIconButton
+                                  label={showPassword ? "Ocultar senha" : "Mostrar senha"}
                                   onClick={togglePasswordVisibility}
                                 >
                                   {showPassword ? (
@@ -260,7 +262,7 @@ const handleSendEmail = async (values) => {
                                   ) : (
                                     <VisibilityOffIcon />
                                   )}
-                                </IconButton>
+                                </AccessibleIconButton>
                               </InputAdornment>
                             ),
                           }}
@@ -288,7 +290,8 @@ const handleSendEmail = async (values) => {
                           InputProps={{
                             endAdornment: (
                               <InputAdornment position="end">
-                                <IconButton
+                                <AccessibleIconButton
+                                  label={showConfirmPassword ? "Ocultar confirmação de senha" : "Mostrar confirmação de senha"}
                                   onClick={toggleConfirmPasswordVisibility}
                                 >
                                   {showConfirmPassword ? (
@@ -296,7 +299,7 @@ const handleSendEmail = async (values) => {
                                   ) : (
                                     <VisibilityOffIcon />
                                   )}
-                                </IconButton>
+                                </AccessibleIconButton>
                               </InputAdornment>
                             ),
                           }}

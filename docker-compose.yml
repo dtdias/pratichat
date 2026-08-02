@@ -70,8 +70,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        REACT_APP_BACKEND_URL: http://localhost:8081
-        REACT_APP_HOURS_CLOSE_TICKETS_AUTO: 24
+        VITE_BACKEND_URL: http://localhost:8081
+        VITE_HOURS_CLOSE_TICKETS_AUTO: 24
     depends_on:
       - backend
     ports:

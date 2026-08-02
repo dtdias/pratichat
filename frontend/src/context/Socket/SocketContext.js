@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import openSocket from "socket.io-client";
-import jwt from "jsonwebtoken";
+import { jwtDecode } from "jwt-decode";
+import { env } from "../../config/env";
 
 class ManagedSocket {
   constructor(socketManager) {
@@ -97,10 +98,21 @@ const SocketManager = {
         this.currentSocket = null;
       }
 
-      let token = JSON.parse(localStorage.getItem("token"));
-      const { exp } = jwt.decode(token);
+      const storedToken = localStorage.getItem("token");
+      let token;
+      try {
+        token = storedToken ? JSON.parse(storedToken) : null;
+      } catch (error) {
+        token = storedToken;
+      }
 
-      if ( Date.now() >= exp*1000) {
+      if (!token) {
+        return new DummySocket();
+      }
+
+      const { exp } = jwtDecode(token);
+
+      if (exp && Date.now() >= exp * 1000) {
         console.warn("Expired token, reload after refresh");
         setTimeout(() => {
           window.location.reload();
@@ -111,11 +123,7 @@ const SocketManager = {
       this.currentCompanyId = companyId;
       this.currentUserId = userId;
       
-      if (!token) {
-        return new DummySocket();
-      }
-      
-      this.currentSocket = openSocket(process.env.REACT_APP_BACKEND_URL, {
+      this.currentSocket = openSocket(env.backendUrl, {
         transports: ["websocket"],
         pingTimeout: 18000,
         pingInterval: 18000,
@@ -127,8 +135,8 @@ const SocketManager = {
         if (reason.startsWith("io ")) {
           console.warn("tryng to reconnect", this.currentSocket);
           
-          const { exp } = jwt.decode(token);
-          if ( Date.now()-180 >= exp*1000) {
+          const { exp: refreshedExp } = jwtDecode(token);
+          if (refreshedExp && Date.now() - 180 >= refreshedExp * 1000) {
             console.warn("Expired token, reloading app");
             window.location.reload();
             return;
