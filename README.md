@@ -86,7 +86,8 @@ docker compose up --build -d
 ```
 
 O Compose inicia frontend, backend, PostgreSQL e Redis. Backend executa
-migrations e seeds automaticamente na primeira inicialização.
+migrations automaticamente. Seeds devem ser executadas manualmente apenas na
+configuração inicial do banco.
 
 ### Acessar
 
@@ -109,6 +110,14 @@ Troque a senha imediatamente em ambientes compartilhados.
 ```powershell
 docker compose ps
 docker compose logs -f backend
+```
+
+### Criar dados iniciais
+
+Após o primeiro `docker compose up`, execute seeds somente em banco novo:
+
+```powershell
+docker compose run --rm --entrypoint sh backend -c "npm run db:seed"
 ```
 
 ### Parar aplicação

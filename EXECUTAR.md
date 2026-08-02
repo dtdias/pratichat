@@ -132,7 +132,12 @@ docker compose up --build
 ```
 
 Acesse `http://localhost:3001`. Backend fica em `http://localhost:8081`.
-Migrations e seeds rodam automaticamente na inicialização do backend.
+Migrations rodam automaticamente na inicialização do backend. Seeds rodam
+manualmente apenas na configuração inicial:
+
+```powershell
+docker compose run --rm --entrypoint sh backend -c "npm run db:seed"
+```
 
 Parar containers sem apagar dados:
 
