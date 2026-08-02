@@ -134,5 +134,5 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
-/graphify-out
-/.opencode
+/.opencode/
+/graphify-out/

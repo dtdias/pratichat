@@ -123,6 +123,32 @@ node server.js
 
 Frontend: `http://localhost:3001`.
 
+## Executar com Docker Compose
+
+Compose levanta frontend, backend, PostgreSQL e Redis:
+
+```powershell
+docker compose up --build
+```
+
+Acesse `http://localhost:3001`. Backend fica em `http://localhost:8081`.
+Migrations e seeds rodam automaticamente na inicialização do backend.
+
+Parar containers sem apagar dados:
+
+```powershell
+docker compose down
+```
+
+Para apagar também volumes e banco local, use com cuidado:
+
+```powershell
+docker compose down -v
+```
+
+Compose usa volumes `postgres-data`, `redis-data` e `backend-public` para
+preservar banco, filas e arquivos enviados.
+
 O script original de desenvolvimento usa sintaxe de variável de ambiente do
 Linux. No Windows, o servidor Express acima é o caminho validado para servir o
 build. Para tentar hot reload:
