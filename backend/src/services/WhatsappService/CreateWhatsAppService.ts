@@ -45,7 +45,7 @@ const CreateWhatsAppService = async ({
   isDefault = false,
   companyId,
   token = "",
-  provider = "beta",
+  provider = "stable",
   //timeSendQueue,
   //sendIdQueue,
   transferQueueId,

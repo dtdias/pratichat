@@ -1,0 +1,175 @@
+import path from "path";
+import fs from "fs";
+import { logger } from "../../utils/logger";
+import Message from "../../models/Message";
+import Whatsapp from "../../models/Whatsapp";
+import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
+import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import CreateMessageService from "../MessageServices/CreateMessageService";
+import { getIO } from "../../libs/socket";
+import WahaClient from "./WahaClient";
+import { getWahaSessionName, updateWahaSession } from "./WahaSessionService";
+
+const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
+
+const mapAck = (ack?: number): number => {
+  if (ack === undefined || ack === null) return 0;
+  if (ack <= 0) return 1;
+  if (ack === 1) return 2;
+  if (ack === 2) return 3;
+  if (ack >= 3) return 4;
+  return 1;
+};
+
+const normalizeChatId = (chatId: string): string => {
+  if (chatId.endsWith("@s.whatsapp.net")) {
+    return `${chatId.replace("@s.whatsapp.net", "")}@c.us`;
+  }
+  return chatId;
+};
+
+const getChatId = (payload: any): string | null => {
+  const chatId = payload.fromMe ? payload.to : payload.from || payload.chatId;
+  return chatId ? normalizeChatId(chatId) : null;
+};
+
+const getMediaFile = async (
+  client: WahaClient,
+  session: string,
+  payload: any
+): Promise<{ fileName: string; mediaType: string } | null> => {
+  if (!payload.hasMedia || !payload.media?.url) return null;
+
+  fs.mkdirSync(publicFolder, { recursive: true });
+  const mediaType = payload.media.mimetype?.split("/")[0] || "document";
+  const extension = path.extname(payload.media.filename || "") ||
+    `.${payload.media.mimetype?.split("/")[1]?.split(";")[0] || "bin"}`;
+  const fileName = `waha-${Date.now()}-${payload.id.replace(/[^a-zA-Z0-9_-]/g, "")}${extension}`;
+  await client.downloadMedia(payload.media.url, path.join(publicFolder, fileName));
+  return { fileName, mediaType };
+};
+
+export const processWahaMessage = async (
+  whatsapp: Whatsapp,
+  payload: any,
+  client = new WahaClient()
+): Promise<void> => {
+  const id = payload.id;
+  const chatId = getChatId(payload);
+  if (!id || !chatId || chatId === "status@broadcast") return;
+
+  const existing = await Message.findByPk(id);
+  if (existing) return;
+
+  const isGroup = chatId.endsWith("@g.us");
+  const name = payload.pushName || payload._data?.notifyName || chatId.split("@")[0];
+  const contact = await CreateOrUpdateContactService({
+    name,
+    number: chatId,
+    isGroup,
+    companyId: whatsapp.companyId,
+    whatsappId: whatsapp.id
+  });
+  const ticket = await FindOrCreateTicketService(
+    contact,
+    whatsapp.id,
+    payload.fromMe ? 0 : 1,
+    whatsapp.companyId
+  );
+  const media = await getMediaFile(client, getWahaSessionName(whatsapp), payload);
+  const body = payload.body || "";
+
+  await ticket.update({ lastMessage: body || (media ? `[${media.mediaType}]` : "") });
+  await CreateMessageService({
+    companyId: whatsapp.companyId,
+    messageData: {
+      id,
+      ticketId: ticket.id,
+      contactId: contact.id,
+      body,
+      fromMe: Boolean(payload.fromMe),
+      read: Boolean(payload.fromMe),
+      ack: mapAck(payload.ack),
+      mediaType: media?.mediaType,
+      mediaUrl: media?.fileName,
+      remoteJid: chatId,
+      participant: payload.participant,
+      dataJson: JSON.stringify(payload)
+    } as any
+  });
+};
+
+export const updateWahaMessageAck = async (
+  whatsapp: Whatsapp,
+  payload: any
+): Promise<void> => {
+  const message = await Message.findByPk(payload.id);
+  if (!message) return;
+
+  await message.update({ ack: mapAck(payload.ack) });
+  getIO()
+    .to(message.ticketId.toString())
+    .emit(`company-${whatsapp.companyId}-appMessage`, {
+      action: "update",
+      message
+    });
+};
+
+export const revokeWahaMessage = async (
+  whatsapp: Whatsapp,
+  payload: any
+): Promise<void> => {
+  const messageId = payload.after?.id || payload.before?.id;
+  if (!messageId) return;
+  const message = await Message.findByPk(messageId);
+  if (!message) return;
+
+  await message.update({ isDeleted: true, body: "" });
+  getIO()
+    .to(message.ticketId.toString())
+    .emit(`company-${whatsapp.companyId}-appMessage`, {
+      action: "update",
+      message
+    });
+};
+
+export const processWahaWebhook = async (
+  whatsapp: Whatsapp,
+  event: string,
+  payload: any,
+  client = new WahaClient()
+): Promise<void> => {
+  try {
+    if (event === "session.status") {
+      await updateWahaSession(whatsapp, payload);
+      if (payload.status === "SCAN_QR_CODE") {
+        const qrcode = await client.getQrCode(getWahaSessionName(whatsapp));
+        await whatsapp.update({ status: "qrcode", qrcode });
+        getIO()
+          .to(`company-${whatsapp.companyId}-mainchannel`)
+          .emit(`company-${whatsapp.companyId}-whatsappSession`, {
+            action: "update",
+            session: whatsapp
+          });
+      }
+      return;
+    }
+
+    if (event === "message.ack") {
+      await updateWahaMessageAck(whatsapp, payload);
+      return;
+    }
+
+    if (event === "message.revoked") {
+      await revokeWahaMessage(whatsapp, payload);
+      return;
+    }
+
+    if (event === "message" || event === "message.any") {
+      await processWahaMessage(whatsapp, payload, client);
+    }
+  } catch (error) {
+    logger.error(error);
+    throw error;
+  }
+};

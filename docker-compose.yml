@@ -24,6 +24,26 @@ services:
       timeout: 5s
       retries: 10
 
+  waha:
+    image: devlikeapro/waha:gows-2026.7.2
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: local-waha-api-key-change-me
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: local-waha-dashboard-change-me
+    expose:
+      - "3000"
+    volumes:
+      - waha-sessions:/app/.sessions
+      - waha-media:/app/.media
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -47,6 +67,11 @@ services:
       USER_LIMIT: 10000
       CONNECTIONS_LIMIT: 100000
       CLOSED_SEND_BY_ME: "true"
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: local-waha-api-key-change-me
+      WAHA_WEBHOOK_URL: http://backend:8081/webhooks/waha
+      WAHA_WEBHOOK_SECRET: local-waha-webhook-change-me
+      WAHA_REQUEST_TIMEOUT_MS: 30000
       GERENCIANET_SANDBOX: "true"
       GERENCIANET_CLIENT_ID: local-client-id
       GERENCIANET_CLIENT_SECRET: local-client-secret
@@ -58,6 +83,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      waha:
         condition: service_healthy
     ports:
       - "8081:8081"
@@ -82,3 +109,5 @@ volumes:
   postgres-data:
   redis-data:
   backend-public:
+  waha-sessions:
+  waha-media:

@@ -32,8 +32,10 @@ import promptRoutes from "./promptRouter";
 import queueIntegrationRoutes from "./queueIntegrationRoutes";
 import forgotsRoutes from "./forgotPasswordRoutes";
 import versionRouter from "./versionRoutes";
+import wahaWebhookRoutes from "./wahaWebhookRoutes";
 const routes = Router();
 
+routes.use(wahaWebhookRoutes);
 routes.use(userRoutes);
 routes.use("/auth", authRoutes);
 routes.use(settingRoutes);

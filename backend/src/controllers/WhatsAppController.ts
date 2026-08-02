@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import { removeWbot } from "../libs/wbot";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
+import { deleteWahaSession, isWahaProvider } from "../services/WahaServices/WahaSessionService";
 
 import CreateWhatsAppService from "../services/WhatsappService/CreateWhatsAppService";
 import DeleteWhatsAppService from "../services/WhatsappService/DeleteWhatsAppService";
@@ -29,6 +30,7 @@ interface WhatsappData {
   timeUseBotQueues?: number;
   expiresTicket?: number;
   expiresInactiveMessage?: string;
+  provider?: string;
 }
 
 interface QueryParams {
@@ -61,7 +63,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     maxUseBotQueues,
     timeUseBotQueues,
     expiresTicket,
-    expiresInactiveMessage
+    expiresInactiveMessage,
+    provider
   }: WhatsappData = req.body;
   const { companyId } = req.user;
 
@@ -83,7 +86,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     maxUseBotQueues,
     timeUseBotQueues,
     expiresTicket,
-    expiresInactiveMessage
+    expiresInactiveMessage,
+    provider
   });
 
   StartWhatsAppSession(whatsapp, companyId);
@@ -151,10 +155,15 @@ export const remove = async (
   const { whatsappId } = req.params;
   const { companyId } = req.user;
 
-  await ShowWhatsAppService(whatsappId, companyId);
+  const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
+
+  if (isWahaProvider(whatsapp)) {
+    await deleteWahaSession(whatsapp);
+  } else {
+    await removeWbot(+whatsappId);
+  }
 
   await DeleteWhatsAppService(whatsappId);
-  removeWbot(+whatsappId);
 
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-whatsapp`, {

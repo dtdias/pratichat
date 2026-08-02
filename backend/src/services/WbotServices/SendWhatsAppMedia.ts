@@ -9,6 +9,12 @@ import GetTicketWbot from "../../helpers/GetTicketWbot";
 import Ticket from "../../models/Ticket";
 import mime from "mime-types";
 import formatBody from "../../helpers/Mustache";
+import {
+  getWahaChatId,
+  getWahaClient,
+  getWahaSessionName,
+  isWahaProvider
+} from "../WahaServices/WahaSessionService";
 
 interface Request {
   media: Express.Multer.File;
@@ -120,6 +126,33 @@ const SendWhatsAppMedia = async ({
   body
 }: Request): Promise<WAMessage> => {
   try {
+    if (isWahaProvider(ticket.whatsapp as any)) {
+      const typeMessage = media.mimetype.split("/")[0];
+      const bodyMessage = formatBody(body, ticket.contact);
+      const input = {
+        session: getWahaSessionName(ticket.whatsapp as any),
+        chatId: getWahaChatId(ticket.contact.number, ticket.isGroup),
+        file: {
+          data: fs.readFileSync(media.path).toString("base64"),
+          filename: media.originalname,
+          mimetype: media.mimetype
+        },
+        caption: bodyMessage,
+        ...(media.mimetype.startsWith("audio/") ? { convert: true } : {})
+      };
+      const client = getWahaClient();
+      const sentMessage = typeMessage === "image"
+        ? await client.sendImage(input)
+        : typeMessage === "video"
+          ? await client.sendVideo(input)
+          : typeMessage === "audio"
+            ? await client.sendVoice(input)
+            : await client.sendFile(input);
+
+      await ticket.update({ lastMessage: bodyMessage || `[${typeMessage}]` });
+      return sentMessage as WAMessage;
+    }
+
     const wbot = await GetTicketWbot(ticket);
 
     const pathMedia = media.path;

@@ -72,7 +72,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     ratingMessage: "",
     isDefault: false,
     token: "",
-    provider: "beta",
+    provider: "waha",
     //timeSendQueue: 0,
     //sendIdQueue: 0,
     expiresInactiveMessage: "",
@@ -220,6 +220,22 @@ const whatsappData = {
                         }
                         label={i18n.t("whatsappModal.form.default")}
                       />
+                    </Grid>
+                    <Grid item xs={12} sm={4}>
+                      <FormControl margin="dense" variant="outlined" fullWidth>
+                        <InputLabel id="whatsapp-provider-label">Provedor</InputLabel>
+                        <Field
+                          as={Select}
+                          labelId="whatsapp-provider-label"
+                          label="Provedor"
+                          name="provider"
+                          value={values.provider || "waha"}
+                        >
+                          <MenuItem value="waha">WAHA (GOWS)</MenuItem>
+                          <MenuItem value="stable">Baileys (legado)</MenuItem>
+                          <MenuItem value="beta">Baileys beta (legado)</MenuItem>
+                        </Field>
+                      </FormControl>
                     </Grid>
                   </Grid>
                 </div>
