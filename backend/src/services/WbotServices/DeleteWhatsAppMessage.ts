@@ -5,6 +5,12 @@ import GetTicketWbot from "../../helpers/GetTicketWbot";
 import GetWbotMessage from "../../helpers/GetWbotMessage";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
+import {
+  getWahaChatId,
+  getWahaClient,
+  getWahaSessionName,
+  isWahaProvider
+} from "../WahaServices/WahaSessionService";
 
 const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
   const message = await Message.findByPk(messageId, {
@@ -12,7 +18,7 @@ const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
       {
         model: Ticket,
         as: "ticket",
-        include: ["contact"]
+        include: ["contact", "whatsapp"]
       }
     ]
   });
@@ -22,6 +28,20 @@ const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
   }
 
   const { ticket } = message;
+
+  if (isWahaProvider(ticket.whatsapp as any)) {
+    try {
+      await getWahaClient().deleteMessage(
+        getWahaSessionName(ticket.whatsapp as any),
+        getWahaChatId(ticket.contact.number, ticket.isGroup),
+        message.id
+      );
+      await message.update({ isDeleted: true });
+      return message;
+    } catch (err) {
+      throw new AppError("ERR_DELETE_WAPP_MSG");
+    }
+  }
 
   const messageToDelete = await GetWbotMessage(ticket, messageId);
 

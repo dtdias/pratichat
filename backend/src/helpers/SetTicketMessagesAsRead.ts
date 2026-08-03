@@ -5,12 +5,28 @@ import Message from "../models/Message";
 import Ticket from "../models/Ticket";
 import { logger } from "../utils/logger";
 import GetTicketWbot from "./GetTicketWbot";
+import {
+  getWahaChatId,
+  getWahaClient,
+  getWahaSessionName,
+  isWahaProvider
+} from "../services/WahaServices/WahaSessionService";
 
 const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
   await ticket.update({ unreadMessages: 0 });
   // await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
 
   try {
+    if (isWahaProvider(ticket.whatsapp as any)) {
+      await getWahaClient().sendSeen(
+        getWahaSessionName(ticket.whatsapp as any),
+        getWahaChatId(ticket.contact.number, ticket.isGroup)
+      );
+      await Message.update(
+        { read: true },
+        { where: { ticketId: ticket.id, read: false } }
+      );
+    } else {
     const wbot = await GetTicketWbot(ticket);
 
     const getJsonMessage = await Message.findAll({
@@ -46,6 +62,7 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
         }
       }
     );
+    }
   } catch (err) {
     logger.warn(
       `Could not mark messages as read. Maybe whatsapp session disconnected? Err: ${err}`

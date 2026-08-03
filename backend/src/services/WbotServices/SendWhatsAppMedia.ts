@@ -3,12 +3,18 @@ import * as Sentry from "@sentry/node";
 import fs from "fs";
 import { exec } from "child_process";
 import path from "path";
-import ffmpegPath from "@ffmpeg-installer/ffmpeg";
 import AppError from "../../errors/AppError";
 import GetTicketWbot from "../../helpers/GetTicketWbot";
 import Ticket from "../../models/Ticket";
 import mime from "mime-types";
 import formatBody from "../../helpers/Mustache";
+import {
+  getWahaChatId,
+  getWahaClient,
+  getWahaSessionName,
+  isWahaProvider
+} from "../WahaServices/WahaSessionService";
+import { resolveWahaContactNumber } from "./SendWhatsAppMessage";
 
 interface Request {
   media: Express.Multer.File;
@@ -17,12 +23,13 @@ interface Request {
 }
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
+const ffmpegBinary = process.env.FFMPEG_PATH || "ffmpeg";
 
 const processAudio = async (audio: string): Promise<string> => {
   const outputAudio = `${publicFolder}/${new Date().getTime()}.mp3`;
   return new Promise((resolve, reject) => {
     exec(
-      `${ffmpegPath.path} -i ${audio} -vn -ab 128k -ar 44100 -f ipod ${outputAudio} -y`,
+      `${ffmpegBinary} -i ${audio} -vn -ab 128k -ar 44100 -f ipod ${outputAudio} -y`,
       (error, _stdout, _stderr) => {
         if (error) reject(error);
         fs.unlinkSync(audio);
@@ -36,7 +43,7 @@ const processAudioFile = async (audio: string): Promise<string> => {
   const outputAudio = `${publicFolder}/${new Date().getTime()}.mp3`;
   return new Promise((resolve, reject) => {
     exec(
-      `${ffmpegPath.path} -i ${audio} -vn -ar 44100 -ac 2 -b:a 192k ${outputAudio}`,
+      `${ffmpegBinary} -i ${audio} -vn -ar 44100 -ac 2 -b:a 192k ${outputAudio}`,
       (error, _stdout, _stderr) => {
         if (error) reject(error);
         fs.unlinkSync(audio);
@@ -120,6 +127,34 @@ const SendWhatsAppMedia = async ({
   body
 }: Request): Promise<WAMessage> => {
   try {
+    if (isWahaProvider(ticket.whatsapp as any)) {
+      const typeMessage = media.mimetype.split("/")[0];
+      const bodyMessage = formatBody(body, ticket.contact);
+      const contactNumber = await resolveWahaContactNumber(ticket);
+      const input = {
+        session: getWahaSessionName(ticket.whatsapp as any),
+        chatId: getWahaChatId(contactNumber, ticket.isGroup),
+        file: {
+          data: fs.readFileSync(media.path).toString("base64"),
+          filename: media.originalname,
+          mimetype: media.mimetype
+        },
+        caption: bodyMessage,
+        ...(media.mimetype.startsWith("audio/") ? { convert: true } : {})
+      };
+      const client = getWahaClient();
+      const sentMessage = typeMessage === "image"
+        ? await client.sendImage(input)
+        : typeMessage === "video"
+          ? await client.sendVideo(input)
+          : typeMessage === "audio"
+            ? await client.sendVoice(input)
+            : await client.sendFile(input);
+
+      await ticket.update({ lastMessage: bodyMessage || `[${typeMessage}]` });
+      return sentMessage as WAMessage;
+    }
+
     const wbot = await GetTicketWbot(ticket);
 
     const pathMedia = media.path;

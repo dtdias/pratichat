@@ -26,6 +26,7 @@ interface WhatsappData {
   timeUseBotQueues?: number;
   expiresTicket?: number;
   expiresInactiveMessage?: string;
+  provider?: string;
 
 }
 
@@ -70,7 +71,8 @@ const UpdateWhatsAppService = async ({
     maxUseBotQueues,
     timeUseBotQueues,
     expiresTicket,
-    expiresInactiveMessage
+    expiresInactiveMessage,
+    provider
   } = whatsappData;
 
   try {
@@ -119,7 +121,8 @@ const UpdateWhatsAppService = async ({
     maxUseBotQueues,
     timeUseBotQueues,
     expiresTicket,
-    expiresInactiveMessage
+    expiresInactiveMessage,
+    provider
   });
 
   await AssociateWhatsappQueue(whatsapp, queueIds);

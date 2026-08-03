@@ -579,12 +579,14 @@ const MessageInputCustom = (props) => {
 
     try {
       await api.post(`/messages/${ticketId}`, formData);
+      setMedias([]);
     } catch (err) {
       toastError(err);
+      setLoading(false);
+      return;
     }
 
     setLoading(false);
-    setMedias([]);
   };
 
   const handleSendMessage = async () => {
@@ -602,14 +604,16 @@ const MessageInputCustom = (props) => {
     };
     try {
       await api.post(`/messages/${ticketId}`, message);
+      setInputMessage("");
+      setShowEmoji(false);
+      setReplyingMessage(null);
     } catch (err) {
       toastError(err);
+      setLoading(false);
+      return;
     }
 
-    setInputMessage("");
-    setShowEmoji(false);
     setLoading(false);
-    setReplyingMessage(null);
   };
 
   const handleStartRecording = async () => {

@@ -3,11 +3,13 @@ import { IconButton, Tooltip } from "@material-ui/core";
 
 const AccessibleIconButton = ({ label, children, disabled, ...props }) => {
   const accessibleLabel = label || props["aria-label"] || props.title || "Ação";
+  const { style, ...buttonProps } = props;
 
   const button = (
     <IconButton
-      {...props}
-      type={props.type || "button"}
+      {...buttonProps}
+      style={{ minWidth: 44, minHeight: 44, ...style }}
+      type={buttonProps.type || "button"}
       aria-label={accessibleLabel}
       disabled={disabled}
     >

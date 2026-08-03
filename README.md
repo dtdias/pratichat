@@ -55,7 +55,7 @@ flowchart LR
     F -->|REST + Socket.IO| B["Backend<br/>Express + TypeScript"]
     B --> DB[(PostgreSQL)]
     B --> R[(Redis + Bull)]
-    B --> W["WhatsApp<br/>Baileys"]
+    B --> W["WhatsApp Gateway<br/>WAHA GOWS / Baileys"]
     B --> X["Integrações<br/>Typebot · N8N · OpenAI · SMTP"]
 ```
 
@@ -66,7 +66,7 @@ flowchart LR
 | Tempo real | Socket.IO | Eventos de tickets, mensagens e sessões |
 | Banco | PostgreSQL 14, Sequelize | Dados da aplicação e migrations |
 | Filas | Redis 7, Bull | Cache, limites e processamento assíncrono |
-| Mensageria | Baileys | Conexão com WhatsApp |
+| Mensageria | WAHA GOWS + Baileys legado | Sessões, webhooks e envio por provider |
 | Deploy local | Docker Compose, Nginx | Execução integrada dos serviços |
 
 ## Início rápido
@@ -85,7 +85,7 @@ Na raiz do projeto:
 docker compose up --build -d
 ```
 
-O Compose inicia frontend, backend, PostgreSQL e Redis. Backend executa
+O Compose inicia frontend, backend, PostgreSQL, Redis e WAHA. Backend executa
 migrations automaticamente. Seeds devem ser executadas manualmente apenas na
 configuração inicial do banco.
 
@@ -95,6 +95,7 @@ configuração inicial do banco.
 | --- | --- |
 | Aplicação | [http://localhost:3001](http://localhost:3001) |
 | Backend | [http://localhost:8081](http://localhost:8081) |
+| WAHA | Serviço interno `waha:3000` |
 
 Login inicial:
 
@@ -157,6 +158,20 @@ O frontend usa Vite e React 18. A identidade Pratichat segue os tokens de
 foco visível e espaçamento baseado em 4/8px. Controles de ícone usam o
 `AccessibleIconButton`, que fornece nome acessível e tooltip por foco/hover.
 
+### WhatsApp e WAHA
+
+Novas conexões usam WAHA com engine GOWS. Conexões antigas continuam usando
+Baileys até migração individual. Ao trocar uma conexão para WAHA, escaneie um
+novo QR code; credenciais Baileys não são reutilizadas pelo WAHA.
+
+O backend preserva REST e Socket.IO existentes. WAHA recebe eventos pelo
+endpoint interno `/webhooks/waha`; a chave da API e o segredo do webhook ficam
+somente no backend e no Compose.
+
+Para produção, substitua `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` e as credenciais
+do dashboard por valores fortes. Não exponha a porta do WAHA diretamente à
+internet.
+
 Comandos locais:
 
 ```powershell
@@ -194,6 +209,11 @@ docker compose down
 | `JWT_SECRET` | valor secreto | Assinatura de tokens |
 | `VITE_BACKEND_URL` | `http://localhost:8081` | URL da API no frontend |
 | `VITE_HOURS_CLOSE_TICKETS_AUTO` | `24` | Prazo de encerramento automático |
+| `WAHA_URL` | `http://waha:3000` | URL interna da API WAHA |
+| `WAHA_API_KEY` | valor secreto | Autenticação da API WAHA |
+| `WAHA_WEBHOOK_URL` | `http://backend:8081/webhooks/waha` | Callback de eventos WAHA |
+| `WAHA_WEBHOOK_SECRET` | valor secreto | Autenticação dos webhooks WAHA |
+| `WAHA_REQUEST_TIMEOUT_MS` | `30000` | Timeout das chamadas WAHA |
 
 Valores de Compose são voltados para desenvolvimento local. Troque senhas,
 segredos JWT, credenciais de e-mail e integrações antes de qualquer uso fora da

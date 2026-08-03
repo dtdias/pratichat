@@ -5,11 +5,22 @@ import { getIO } from "../../libs/socket";
 import wbotMonitor from "./wbotMonitor";
 import { logger } from "../../utils/logger";
 import * as Sentry from "@sentry/node";
+import { isWahaProvider, startWahaSession } from "../WahaServices/WahaSessionService";
 
 export const StartWhatsAppSession = async (
   whatsapp: Whatsapp,
   companyId: number
 ): Promise<void> => {
+  if (isWahaProvider(whatsapp)) {
+    try {
+      await startWahaSession(whatsapp, companyId);
+    } catch (err) {
+      Sentry.captureException(err);
+      logger.error(err);
+    }
+    return;
+  }
+
   await whatsapp.update({ status: "OPENING" });
 
   const io = getIO();
