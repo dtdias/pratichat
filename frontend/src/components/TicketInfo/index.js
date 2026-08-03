@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
 
-import { Avatar, CardHeader } from "@material-ui/core";
+import { CardHeader } from "@material-ui/core";
 
 import { i18n } from "../../translate/i18n";
+import ContactAvatar from "../ContactAvatar";
 
 const TicketInfo = ({ contact, ticket, onClick }) => {
 	const { user } = ticket
@@ -36,7 +37,7 @@ const TicketInfo = ({ contact, ticket, onClick }) => {
 			style={{ cursor: "pointer" }}
 			titleTypographyProps={{ noWrap: true }}
 			subheaderTypographyProps={{ noWrap: true }}
-			avatar={<Avatar src={contact.profilePicUrl} alt="contact_image" />}
+			avatar={<ContactAvatar contact={contact} />}
 			title={`${contactName} #${ticket.id}`}
 			subheader={ticket.user && `${userName}`}
 		/>
