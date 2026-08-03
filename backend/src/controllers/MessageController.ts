@@ -129,7 +129,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
       ? number
       : (await CheckContactNumber(numberToTest, companyId)).jid.replace(/\D/g, "");
     const profilePicUrl = isWaha
-      ? `${process.env.FRONTEND_URL}/nopicture.png`
+      ? ""
       : await GetProfilePicUrl(validNumber, companyId);
     const contactData = {
       name: `${validNumber}`,

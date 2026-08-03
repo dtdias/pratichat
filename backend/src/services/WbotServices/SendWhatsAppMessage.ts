@@ -13,6 +13,7 @@ import {
   getWahaSessionName,
   isWahaProvider
 } from "../WahaServices/WahaSessionService";
+import { processWahaMessage } from "../WahaServices/WahaMessageService";
 
 interface Request {
   body: string;
@@ -46,6 +47,15 @@ export const resolveWahaContactNumber = async (ticket: Ticket): Promise<string> 
   return ticket.contact.number;
 };
 
+const getWahaMessageId = (message: any): string | null => {
+  const id = message?.id || message?._data?.id;
+
+  if (typeof id === "string") return id;
+  if (typeof id?._serialized === "string") return id._serialized;
+
+  return null;
+};
+
 const SendWhatsAppMessage = async ({
   body,
   ticket,
@@ -61,6 +71,22 @@ const SendWhatsAppMessage = async ({
         text: formattedBody,
         ...(quotedMsg ? { reply_to: quotedMsg.id } : {})
       });
+        const messageId = getWahaMessageId(sentMessage);
+
+        if (messageId) {
+          await processWahaMessage(
+            ticket.whatsapp,
+            {
+              ...sentMessage,
+              id: messageId,
+              fromMe: true,
+              to: getWahaChatId(contactNumber, ticket.isGroup),
+              body: formattedBody
+            },
+            getWahaClient()
+          );
+        }
+
       await ticket.update({ lastMessage: formattedBody });
       return sentMessage as WAMessage;
     } catch (err) {
