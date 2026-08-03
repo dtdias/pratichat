@@ -9,6 +9,7 @@ import ShowTicketUUIDService from "../services/TicketServices/ShowTicketFromUUID
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServiceKanban";
+import AppError from "../errors/AppError";
 
 type IndexQuery = {
   searchParam: string;
@@ -202,7 +203,11 @@ export const remove = async (
   res: Response
 ): Promise<Response> => {
   const { ticketId } = req.params;
-  const { companyId } = req.user;
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("Você não tem permissão para excluir tickets", 403);
+  }
 
   await ShowTicketService(ticketId, companyId);
 

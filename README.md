@@ -136,17 +136,15 @@ docker compose down -v
 
 ## Desenvolvimento
 
-Para setup manual no Windows, variáveis de ambiente, migrations, seeds,
-troubleshooting e execução pelo botão F5 do VS Code, consulte
-[`EXECUTAR.md`](EXECUTAR.md).
+Para setup manual no Windows, configure as variáveis de ambiente e execute os
+comandos de backend e frontend descritos nesta seção.
 
 ### F5 no VS Code
 
-1. Execute o setup inicial descrito em [`EXECUTAR.md`](EXECUTAR.md).
-2. Gere `frontend/build` na primeira execução.
-3. Abra a raiz no VS Code.
-4. Selecione `PratiChat (F5)` em **Run and Debug**.
-5. Pressione `F5`.
+1. Gere `frontend/build` na primeira execução.
+2. Abra a raiz no VS Code.
+3. Selecione `PratiChat (F5)` em **Run and Debug**.
+4. Pressione `F5`.
 
 O runner `.vscode/start-f5.js` inicia backend e frontend localmente. Ele não
 executa migrations nem seeds.
