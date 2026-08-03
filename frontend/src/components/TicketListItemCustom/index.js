@@ -11,7 +11,6 @@ import ListItemText from "@material-ui/core/ListItemText";
 import ListItemAvatar from "@material-ui/core/ListItemAvatar";
 import ListItemSecondaryAction from "@material-ui/core/ListItemSecondaryAction";
 import Typography from "@material-ui/core/Typography";
-import Avatar from "@material-ui/core/Avatar";
 import Divider from "@material-ui/core/Divider";
 import Badge from "@material-ui/core/Badge";
 import Box from "@material-ui/core/Box";
@@ -32,10 +31,14 @@ import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 import AndroidIcon from "@material-ui/icons/Android";
 import VisibilityIcon from "@material-ui/icons/Visibility";
 import TicketMessagesDialog from "../TicketMessagesDialog";
+import TicketOptionsMenu from "../TicketOptionsMenu";
+import AccessibleIconButton from "../AccessibleIconButton";
+import ContactAvatar from "../ContactAvatar";
 import DoneIcon from '@material-ui/icons/Done';
 import ClearOutlinedIcon from '@material-ui/icons/ClearOutlined';
 import contrastColor from "../../helpers/contrastColor";
 import ContactTag from "../ContactTag";
+import MoreVertIcon from "@material-ui/icons/MoreVert";
 
 const useStyles = makeStyles((theme) => ({
   ticket: {
@@ -131,8 +134,6 @@ const useStyles = makeStyles((theme) => ({
   },
 
   acceptButton: {
-    position: "absolute",
-    right: 8,
     minHeight: "28px !important",
     height: 28,
     padding: "0 8px",
@@ -144,13 +145,19 @@ const useStyles = makeStyles((theme) => ({
   },
 
   acceptButtonPending: {
-    bottom: 32,
     backgroundColor: "#087443",
   },
 
   closeButton: {
-    bottom: 4,
     backgroundColor: "#B3262B",
+  },
+
+  ticketActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    marginLeft: 8,
+    flexShrink: 0,
   },
 
 
@@ -207,6 +214,7 @@ const useStyles = makeStyles((theme) => ({
   const [whatsAppName, setWhatsAppName] = useState(null);
 
   const [openTicketMessageDialog, setOpenTicketMessageDialog] = useState(false);
+  const [pendingMenuAnchor, setPendingMenuAnchor] = useState(null);
   const { ticketId } = useParams();
   const isMounted = useRef(true);
   const { setCurrentTicket } = useContext(TicketsContext);
@@ -394,27 +402,27 @@ const useStyles = makeStyles((theme) => ({
         </Tooltip>
         <ListItemAvatar>
           {ticket.status !== "pending" ?
-            <Avatar
-              style={{
+             <ContactAvatar
+               contact={ticket.contact}
+               style={{
                 marginTop: "-20px",
                 marginLeft: "-3px",
                 width: "55px",
                 height: "55px",
                 borderRadius: "10%",
               }}
-              src={ticket?.contact?.profilePicUrl}
-            />
+             />
             :
-            <Avatar
-              style={{
+             <ContactAvatar
+               contact={ticket.contact}
+               style={{
                 marginTop: "-30px",
                 marginLeft: "0px",
                 width: "50px",
                 height: "50px",
                 borderRadius: "10%",
               }}
-              src={ticket?.contact?.profilePicUrl}
-            />
+             />
           }
         </ListItemAvatar>
         <ListItemText
@@ -509,7 +517,7 @@ const useStyles = makeStyles((theme) => ({
           )}
 
         </ListItemSecondaryAction>
-        <span className={classes.secondaryContentSecond} >
+        <Box className={classes.ticketActions}>
           {ticket.status === "pending" && (
             <ButtonWithSpinner
               variant="contained"
@@ -549,7 +557,26 @@ const useStyles = makeStyles((theme) => ({
             </ButtonWithSpinner>
 
           )}
-        </span>
+          {ticket.status === "pending" && (
+            <AccessibleIconButton
+              label="Mais opções do ticket"
+              onClick={event => {
+                event.stopPropagation();
+                setPendingMenuAnchor(event.currentTarget);
+              }}
+            >
+              <MoreVertIcon />
+            </AccessibleIconButton>
+          )}
+        </Box>
+        {ticket.status === "pending" && (
+          <TicketOptionsMenu
+            ticket={ticket}
+            anchorEl={pendingMenuAnchor}
+            menuOpen={Boolean(pendingMenuAnchor)}
+            handleClose={() => setPendingMenuAnchor(null)}
+          />
+        )}
       </ListItem>
 
       <Divider variant="inset" component="li" />
