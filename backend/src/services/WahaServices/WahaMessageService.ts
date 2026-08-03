@@ -2,6 +2,7 @@ import path from "path";
 import fs from "fs";
 import { logger } from "../../utils/logger";
 import Message from "../../models/Message";
+import Contact from "../../models/Contact";
 import Whatsapp from "../../models/Whatsapp";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
@@ -9,6 +10,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
 import WahaClient from "./WahaClient";
 import { getWahaSessionName, updateWahaSession } from "./WahaSessionService";
+import { processWahaInboundAutomation } from "../TicketServices/WahaInboundAutomationService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -29,8 +31,18 @@ const normalizeChatId = (chatId: string): string => {
 };
 
 const getChatId = (payload: any): string | null => {
-  const chatId = payload.fromMe ? payload.to : payload.from || payload.chatId;
-  return chatId ? normalizeChatId(chatId) : null;
+  const rawChatId = payload.fromMe
+    ? payload.to
+    : payload.from || payload.chatId;
+  if (!rawChatId) return null;
+
+  const alternateSender = payload._data?.Info?.SenderAlt;
+  const chatId =
+    !payload.fromMe && rawChatId.endsWith("@lid") && alternateSender
+      ? alternateSender
+      : rawChatId;
+
+  return normalizeChatId(chatId);
 };
 
 const getMediaFile = async (
@@ -62,10 +74,29 @@ export const processWahaMessage = async (
   if (existing) return;
 
   const isGroup = chatId.endsWith("@g.us");
-  const name = payload.pushName || payload._data?.notifyName || chatId.split("@")[0];
+  const contactNumber = isGroup ? chatId : chatId.split("@")[0];
+  const name =
+    payload.pushName ||
+    payload._data?.Info?.PushName ||
+    payload._data?.notifyName ||
+    contactNumber;
+
+  if (!isGroup && payload.from && payload.from.endsWith("@lid")) {
+    const legacyNumber = payload.from.split("@")[0].replace(/[^0-9]/g, "");
+    const legacyContact = await Contact.findOne({
+      where: { number: legacyNumber, companyId: whatsapp.companyId }
+    });
+    const normalizedContact = await Contact.findOne({
+      where: { number: contactNumber, companyId: whatsapp.companyId }
+    });
+    if (legacyContact && !normalizedContact) {
+      await legacyContact.update({ number: contactNumber, name });
+    }
+  }
+
   const contact = await CreateOrUpdateContactService({
     name,
-    number: chatId,
+    number: contactNumber,
     isGroup,
     companyId: whatsapp.companyId,
     whatsappId: whatsapp.id
@@ -97,6 +128,10 @@ export const processWahaMessage = async (
       dataJson: JSON.stringify(payload)
     } as any
   });
+
+  if (!payload.fromMe) {
+    await processWahaInboundAutomation({ whatsapp, ticket, body });
+  }
 };
 
 export const updateWahaMessageAck = async (

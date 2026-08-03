@@ -112,9 +112,6 @@ const App = () => {
             letterSpacing: "0.06em",
           },
         },
-        MuiIconButton: {
-          root: { minWidth: 44, minHeight: 44 },
-        },
         MuiPaper: {
           rounded: { borderRadius: 16 },
         },

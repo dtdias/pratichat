@@ -248,6 +248,7 @@ const useStyles = makeStyles((theme) => ({
     } catch (err) {
       setLoading(false);
       toastError(err);
+      return;
     }
     if (isMounted.current) {
       setLoading(false);

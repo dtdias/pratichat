@@ -8,6 +8,7 @@ import moment from "moment";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import { verifyMessage } from "./wbotMessageListener";
 import TicketTraking from "../../models/TicketTraking";
+import { isWahaProvider } from "../WahaServices/WahaSessionService";
 
 export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => {
 
@@ -91,7 +92,9 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
             if (expiresInactiveMessage !== "" && expiresInactiveMessage !== undefined) {
               const sentMessage = await SendWhatsAppMessage({ body: bodyExpiresMessageInactive, ticket: showTicket });
 
-              await verifyMessage(sentMessage, showTicket, showTicket.contact);
+              if (!isWahaProvider(whatsapp)) {
+                await verifyMessage(sentMessage, showTicket, showTicket.contact);
+              }
             }
 
             await ticketTraking.update({

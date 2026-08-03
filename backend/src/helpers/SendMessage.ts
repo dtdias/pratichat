@@ -1,8 +1,16 @@
 import Whatsapp from "../models/Whatsapp";
 import GetWhatsappWbot from "./GetWhatsappWbot";
 import fs from "fs";
+import path from "path";
+import mime from "mime-types";
 
 import { getMessageOptions } from "../services/WbotServices/SendWhatsAppMedia";
+import {
+  getWahaChatId,
+  getWahaClient,
+  getWahaSessionName,
+  isWahaProvider
+} from "../services/WahaServices/WahaSessionService";
 
 export type MessageData = {
   number: number | string;
@@ -16,6 +24,35 @@ export const SendMessage = async (
   messageData: MessageData
 ): Promise<any> => {
   try {
+    if (isWahaProvider(whatsapp)) {
+      const session = getWahaSessionName(whatsapp);
+      const chatId = getWahaChatId(String(messageData.number), false);
+      const client = getWahaClient();
+
+      if (messageData.mediaPath) {
+        const mimetype = mime.lookup(messageData.mediaPath) || "application/octet-stream";
+        const type = mimetype.split("/")[0];
+        const input = {
+          session,
+          chatId,
+          file: {
+            data: fs.readFileSync(messageData.mediaPath).toString("base64"),
+            filename: messageData.fileName || path.basename(messageData.mediaPath),
+            mimetype
+          },
+          caption: messageData.body,
+          ...(type === "audio" ? { convert: true } : {})
+        };
+
+        if (type === "image") return client.sendImage(input);
+        if (type === "video") return client.sendVideo(input);
+        if (type === "audio") return client.sendVoice(input);
+        return client.sendFile(input);
+      }
+
+      return client.sendText({ session, chatId, text: messageData.body });
+    }
+
     const wbot = await GetWhatsappWbot(whatsapp);
     const chatId = `${messageData.number}@s.whatsapp.net`;
 

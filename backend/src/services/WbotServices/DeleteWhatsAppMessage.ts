@@ -18,7 +18,7 @@ const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
       {
         model: Ticket,
         as: "ticket",
-        include: ["contact"]
+        include: ["contact", "whatsapp"]
       }
     ]
   });

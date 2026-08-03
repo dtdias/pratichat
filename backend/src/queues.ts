@@ -28,6 +28,7 @@ import FilesOptions from './models/FilesOptions';
 import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
+import { isWahaProvider } from "./services/WahaServices/WahaSessionService";
 
 
 const nodemailer = require('nodemailer');
@@ -224,24 +225,27 @@ async function handleVerifySchedules(job) {
         status: "PENDENTE",
         sentAt: null,
         sendAt: {
-          [Op.gte]: moment().format("YYYY-MM-DD HH:mm:ss"),
+          [Op.gte]: moment().subtract(30, "seconds").format("YYYY-MM-DD HH:mm:ss"),
           [Op.lte]: moment().add("30", "seconds").format("YYYY-MM-DD HH:mm:ss")
         }
       },
       include: [{ model: Contact, as: "contact" }]
     });
     if (count > 0) {
-      schedules.map(async schedule => {
-        await schedule.update({
-          status: "AGENDADA"
-        });
-        sendScheduledMessages.add(
+      await Promise.all(schedules.map(async schedule => {
+        await sendScheduledMessages.add(
           "SendMessage",
           { schedule },
-          { delay: 40000 }
+          {
+            delay: Math.max(moment(schedule.sendAt).diff(moment()), 0),
+            attempts: 3,
+            backoff: { type: "fixed", delay: 5000 },
+            removeOnComplete: true
+          }
         );
+        await schedule.update({ status: "AGENDADA" });
         logger.info(`Disparo agendado para: ${schedule.contact.name}`);
-      });
+      }));
     }
   } catch (e: any) {
     Sentry.captureException(e);
@@ -274,7 +278,8 @@ async function handleSendScheduledMessage(job) {
     await SendMessage(whatsapp, {
       number: schedule.contact.number,
       body: formatBody(schedule.body, schedule.contact),
-      mediaPath: filePath
+      mediaPath: filePath,
+      fileName: schedule.mediaName
     });
 
     await scheduleRecord?.update({
@@ -313,19 +318,25 @@ async function handleVerifyCampaigns(job) {
     try {
       const now = moment();
       const scheduledAt = moment(campaign.scheduledAt);
-      const delay = scheduledAt.diff(now, "milliseconds");
+      const delay = Math.max(scheduledAt.diff(now, "milliseconds"), 0);
       logger.info(
         `Campanha enviada para a fila de processamento: Campanha=${campaign.id}, Delay Inicial=${delay}`
       );
-      campaignQueue.add(
+      await campaignQueue.add(
         "ProcessCampaign",
         {
           id: campaign.id,
           delay
         },
         {
-          removeOnComplete: true
+          removeOnComplete: true,
+          attempts: 3,
+          backoff: { type: "fixed", delay: 10000 }
         }
+      );
+      await Campaign.update(
+        { status: "EM_ANDAMENTO" },
+        { where: { id: campaign.id, status: "PROGRAMADA" } }
       );
     } catch (err: any) {
       Sentry.captureException(err);
@@ -352,7 +363,7 @@ async function getCampaign(id) {
       {
         model: Whatsapp,
         as: "whatsapp",
-        attributes: ["id", "name"]
+        attributes: ["id", "name", "provider", "companyId", "status"]
       },
       {
         model: CampaignShipping,
@@ -582,7 +593,11 @@ async function handleProcessCampaign(job) {
           const queuePromise = campaignQueue.add(
             "PrepareContact",
             { contactId, campaignId, variables, delay },
-            { removeOnComplete: true }
+            {
+              removeOnComplete: true,
+              attempts: 3,
+              backoff: { type: "fixed", delay: 10000 }
+            }
           );
           queuePromises.push(queuePromise);
           logger.info(`Registro enviado pra fila de disparo: Campanha=${campaign.id};Contato=${contacts[i].name};delay=${delay}`);
@@ -593,6 +608,8 @@ async function handleProcessCampaign(job) {
     }
   } catch (err: any) {
     Sentry.captureException(err);
+    logger.error(`campaignQueue -> ProcessCampaign -> error: ${err.message}`);
+    throw err;
   }
 }
 
@@ -662,7 +679,10 @@ async function handlePrepareContact(job) {
           contactListItemId: contactId
         },
         {
-          delay
+          delay,
+          attempts: 3,
+          backoff: { type: "fixed", delay: 10000 },
+          removeOnComplete: true
         }
       );
 
@@ -673,6 +693,7 @@ async function handlePrepareContact(job) {
   } catch (err: any) {
     Sentry.captureException(err);
     logger.error(`campaignQueue -> PrepareContact -> error: ${err.message}`);
+    throw err;
   }
 }
 
@@ -681,19 +702,15 @@ async function handleDispatchCampaign(job) {
     const { data } = job;
     const { campaignShippingId, campaignId }: DispatchCampaignData = data;
     const campaign = await getCampaign(campaignId);
-    const wbot = await GetWhatsappWbot(campaign.whatsapp);
-
-    if (!wbot) {
-      logger.error(`campaignQueue -> DispatchCampaign -> error: wbot not found`);
-      return;
-    }
-
     if (!campaign.whatsapp) {
       logger.error(`campaignQueue -> DispatchCampaign -> error: whatsapp not found`);
       return;
     }
 
-    if (!wbot?.user?.id) {
+    const usesWaha = isWahaProvider(campaign.whatsapp);
+    const wbot = usesWaha ? null : await GetWhatsappWbot(campaign.whatsapp);
+
+    if (!usesWaha && !wbot?.user?.id) {
       logger.error(`campaignQueue -> DispatchCampaign -> error: wbot user not found`);
       return;
     }
@@ -717,40 +734,60 @@ async function handleDispatchCampaign(job) {
       body = campaignShipping.confirmationMessage
     }
 
+    const sendMedia = async (filePath: string, fileName: string, caption: string) => {
+      if (usesWaha) {
+        await SendMessage(campaign.whatsapp, {
+          number: campaignShipping.number,
+          body: caption,
+          mediaPath: filePath,
+          fileName
+        });
+        return;
+      }
+
+      const options = await getMessageOptions(fileName, filePath, caption);
+      if (options && Object.keys(options).length) {
+        await wbot.sendMessage(chatId, { ...options });
+      }
+    };
+
+    const sendText = async (text: string) => {
+      if (usesWaha) {
+        await SendMessage(campaign.whatsapp, {
+          number: campaignShipping.number,
+          body: text
+        });
+        return;
+      }
+
+      await wbot.sendMessage(chatId, { text });
+    };
+
     if (!isNil(campaign.fileListId)) {
       try {
         const publicFolder = path.resolve(__dirname, "..", "public");
         const files = await ShowFileService(campaign.fileListId, campaign.companyId)
         const folder = path.resolve(publicFolder, "fileList", String(files.id))
         for (const [index, file] of files.options.entries()) {
-          const options = await getMessageOptions(file.path, path.resolve(folder, file.path), file.name);
-          await wbot.sendMessage(chatId, { ...options });
+          await sendMedia(path.resolve(folder, file.path), file.name, body);
         };
       } catch (error) {
-        logger.info(error);
+        logger.error(`campaignQueue -> DispatchCampaign -> file list error: ${error}`);
+        throw error;
       }
     }
 
     if (campaign.mediaPath) {
       const publicFolder = path.resolve(__dirname, "..", "public");
       const filePath = path.join(publicFolder, campaign.mediaPath);
-
-      const options = await getMessageOptions(campaign.mediaName, filePath, body);
-      if (Object.keys(options).length) {
-        await wbot.sendMessage(chatId, { ...options });
-      }
+      await sendMedia(filePath, campaign.mediaName, body);
     }
     else {
       if (campaign.confirmation && campaignShipping.confirmation === null) {
-        await wbot.sendMessage(chatId, {
-          text: body
-        });
+        await sendText(body);
         await campaignShipping.update({ confirmationRequestedAt: moment() });
       } else {
-
-        await wbot.sendMessage(chatId, {
-          text: body
-        });
+        await sendText(body);
       }
     }
     await campaignShipping.update({ deliveredAt: moment() });
@@ -770,6 +807,7 @@ async function handleDispatchCampaign(job) {
     Sentry.captureException(err);
     logger.error(err.message);
     console.log(err.stack);
+    throw err;
   }
 }
 

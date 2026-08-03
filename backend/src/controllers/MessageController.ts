@@ -20,6 +20,7 @@ import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
+import { isWahaProvider } from "../services/WahaServices/WahaSessionService";
 type IndexQuery = {
   pageNumber: string;
 };
@@ -63,14 +64,14 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 export const store = async (req: Request, res: Response): Promise<Response> => {
   const { ticketId } = req.params;
   const { body, quotedMsg }: MessageData = req.body;
-  const medias = req.files as Express.Multer.File[];
+  const medias = (req.files as Express.Multer.File[] | undefined) || [];
   const { companyId } = req.user;
 
   const ticket = await ShowTicketService(ticketId, companyId);
 
   SetTicketMessagesAsRead(ticket);
 
-  if (medias) {
+  if (medias.length > 0) {
     await Promise.all(
       medias.map(async (media: Express.Multer.File, index) => {
         await SendWhatsAppMedia({ media, ticket, body: Array.isArray(body) ? body[index] : body });
@@ -104,7 +105,7 @@ export const remove = async (
 export const send = async (req: Request, res: Response): Promise<Response> => {
   const { whatsappId } = req.params as unknown as { whatsappId: number };
   const messageData: MessageData = req.body;
-  const medias = req.files as Express.Multer.File[];
+    const medias = (req.files as Express.Multer.File[] | undefined) || [];
 
   try {
     const whatsapp = await Whatsapp.findByPk(whatsappId);
@@ -122,15 +123,17 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const companyId = whatsapp.companyId;
 
-    const CheckValidNumber = await CheckContactNumber(numberToTest, companyId);
-    const number = CheckValidNumber.jid.replace(/\D/g, "");
-    const profilePicUrl = await GetProfilePicUrl(
-      number,
-      companyId
-    );
+    const number = String(numberToTest).replace(/\D/g, "");
+    const isWaha = isWahaProvider(whatsapp);
+    const validNumber = isWaha
+      ? number
+      : (await CheckContactNumber(numberToTest, companyId)).jid.replace(/\D/g, "");
+    const profilePicUrl = isWaha
+      ? `${process.env.FRONTEND_URL}/nopicture.png`
+      : await GetProfilePicUrl(validNumber, companyId);
     const contactData = {
-      name: `${number}`,
-      number,
+      name: `${validNumber}`,
+      number: validNumber,
       profilePicUrl,
       isGroup: false,
       companyId
@@ -140,7 +143,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const ticket = await FindOrCreateTicketService(contact, whatsapp.id!, 0, companyId);
 
-    if (medias) {
+    if (medias.length > 0) {
       await Promise.all(
         medias.map(async (media: Express.Multer.File) => {
           await req.app.get("queues").messageQueue.add(
@@ -148,7 +151,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
             {
               whatsappId,
               data: {
-                number,
+                number: validNumber,
                 body: body ? formatBody(body, contact) : media.originalname,
                 mediaPath: media.path,
                 fileName: media.originalname

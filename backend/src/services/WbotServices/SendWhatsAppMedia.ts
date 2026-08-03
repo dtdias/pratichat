@@ -14,6 +14,7 @@ import {
   getWahaSessionName,
   isWahaProvider
 } from "../WahaServices/WahaSessionService";
+import { resolveWahaContactNumber } from "./SendWhatsAppMessage";
 
 interface Request {
   media: Express.Multer.File;
@@ -129,9 +130,10 @@ const SendWhatsAppMedia = async ({
     if (isWahaProvider(ticket.whatsapp as any)) {
       const typeMessage = media.mimetype.split("/")[0];
       const bodyMessage = formatBody(body, ticket.contact);
+      const contactNumber = await resolveWahaContactNumber(ticket);
       const input = {
         session: getWahaSessionName(ticket.whatsapp as any),
-        chatId: getWahaChatId(ticket.contact.number, ticket.isGroup),
+        chatId: getWahaChatId(contactNumber, ticket.isGroup),
         file: {
           data: fs.readFileSync(media.path).toString("base64"),
           filename: media.originalname,

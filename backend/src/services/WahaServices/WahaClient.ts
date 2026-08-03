@@ -86,22 +86,14 @@ class WahaClient {
   }
 
   async getQrCode(name: string): Promise<string> {
-    const response = await this.http.post(
+    const { data } = await this.http.get(
       wahaUrl(`${encodeURIComponent(name)}/auth/qr`),
-      undefined,
-      { headers: { Accept: "text/plain" }, responseType: "text" }
+      { params: { format: "raw" } }
     );
 
-    if (typeof response.data === "string") {
-      try {
-        const parsed = JSON.parse(response.data);
-        return parsed.value || parsed.qr || parsed.data || response.data;
-      } catch (_error) {
-        return response.data;
-      }
-    }
+    if (typeof data === "string") return data;
 
-    return response.data?.value || response.data?.qr || response.data?.data || "";
+    return data?.value || data?.qr || data?.data || "";
   }
 
   async sendText(input: WahaMessageInput): Promise<any> {
