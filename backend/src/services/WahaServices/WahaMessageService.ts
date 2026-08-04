@@ -105,7 +105,9 @@ export const processWahaMessage = async (
     contact,
     whatsapp.id,
     payload.fromMe ? 0 : 1,
-    whatsapp.companyId
+    whatsapp.companyId,
+    undefined,
+    !payload.fromMe
   );
   const media = await getMediaFile(client, getWahaSessionName(whatsapp), payload);
   const body = payload.body || "";
