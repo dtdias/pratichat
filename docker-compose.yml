@@ -1,37 +1,58 @@
+# Compose do PratiChat.
+# Sem segredos fixos. Fonte: backend/.env (gerado pelo setup.js).
+# O .env da raiz é derivado pelo setup.js (600, no .gitignore). Ele traz nomes COMPOSE_* (portas, perfil,
+# host do banco e as credenciais que o compose injeta em postgres, redis e waha). Os nomes COMPOSE_*
+# evitam que variáveis exportadas no shell (DB_USER, REDIS_PASSWORD...) sobrescrevam a interpolação.
+# Sem o setup, o compose não sobe.
+# Cada serviço recebe só o que usa: somente o backend lê backend/.env inteiro.
+
+name: pratichat
+
 services:
   postgres:
+    # Só sobe com COMPOSE_PROFILES=embedded-db (DB_MODE=embedded). Com banco externo não é criado.
     image: postgres:14
+    profiles: ["embedded-db"]
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: senha
-      POSTGRES_DB: db_name
+      POSTGRES_USER: ${COMPOSE_DB_USER:?rode ./setup.sh}
+      POSTGRES_PASSWORD: ${COMPOSE_DB_PASS:?rode ./setup.sh}
+      POSTGRES_DB: ${COMPOSE_DB_NAME:?rode ./setup.sh}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d db_name"]
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   redis:
     image: redis:7
-    command: ["redis-server", "--requirepass", "123456"]
+    environment:
+      REDIS_PASSWORD: ${COMPOSE_REDIS_PASSWORD:?rode ./setup.sh}
+    entrypoint:
+      - sh
+      - -c
+      - 'exec redis-server --requirepass "$$REDIS_PASSWORD"'
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      test: ["CMD-SHELL", 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG']
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   waha:
     image: devlikeapro/waha:gows-2026.7.2
+    # PORT fixo: o WAHA escuta em 3000 (não herda nada do backend).
     environment:
+      PORT: "3000"
       WHATSAPP_DEFAULT_ENGINE: GOWS
-      WAHA_API_KEY: local-waha-api-key-change-me
       WAHA_BASE_URL: http://waha:3000
-      WAHA_DASHBOARD_USERNAME: admin
-      WAHA_DASHBOARD_PASSWORD: local-waha-dashboard-change-me
+      WAHA_API_KEY: ${COMPOSE_WAHA_API_KEY:?rode ./setup.sh}
+      WAHA_DASHBOARD_USERNAME: ${COMPOSE_WAHA_DASHBOARD_USERNAME:?rode ./setup.sh}
+      WAHA_DASHBOARD_PASSWORD: ${COMPOSE_WAHA_DASHBOARD_PASSWORD:?rode ./setup.sh}
     expose:
       - "3000"
     volumes:
@@ -48,61 +69,46 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    # Fonte da configuração do backend. Os valores abaixo sobrescrevem o que vem do arquivo
+    # porque valem só dentro da rede do Compose (ou são fixos por design).
+    env_file:
+      - ./backend/.env
     environment:
       NODE_ENV: production
-      BACKEND_URL: http://localhost:8081
-      FRONTEND_URL: http://localhost:3001
-      PORT: 8081
+      PORT: "8081"
       DB_DIALECT: postgres
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_USER: user
-      DB_PASS: senha
-      DB_NAME: db_name
-      JWT_SECRET: local-jwt-secret-change-me
-      JWT_REFRESH_SECRET: local-jwt-refresh-secret-change-me
-      REDIS_URI: redis://:123456@redis:6379
-      REDIS_OPT_LIMITER_MAX: 1
-      REDIS_OPT_LIMITER_DURATION: 3000
-      USER_LIMIT: 10000
-      CONNECTIONS_LIMIT: 100000
-      CLOSED_SEND_BY_ME: "true"
+      DB_HOST: ${COMPOSE_DB_HOST:?rode ./setup.sh}
+      DB_PORT: ${COMPOSE_DB_PORT:?rode ./setup.sh}
+      REDIS_URI: redis://:${COMPOSE_REDIS_PASSWORD:?rode ./setup.sh}@redis:6379
       WAHA_URL: http://waha:3000
-      WAHA_API_KEY: local-waha-api-key-change-me
       WAHA_WEBHOOK_URL: http://backend:8081/webhooks/waha
-      WAHA_WEBHOOK_SECRET: local-waha-webhook-change-me
-      WAHA_REQUEST_TIMEOUT_MS: 30000
-      GERENCIANET_SANDBOX: "true"
-      GERENCIANET_CLIENT_ID: local-client-id
-      GERENCIANET_CLIENT_SECRET: local-client-secret
-      GERENCIANET_PIX_CERT: local
-      GERENCIANET_PIX_KEY: local-pix-key
-      MAIL_HOST: smtp.gmail.com
-      MAIL_PORT: 465
+    # host.docker.internal resolve para a máquina host (banco externo na máquina host).
+    # No Docker Desktop já existe; no Linux precisa deste mapeamento.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
       redis:
         condition: service_healthy
       waha:
         condition: service_healthy
     ports:
-      - "8081:8081"
+      - "${BACKEND_HOST_PORT:-8081}:8081"
     volumes:
       - backend-public:/app/public
     restart: unless-stopped
 
   frontend:
+    # VITE_* são lidas do frontend/.env durante o build (ver frontend/.dockerignore e Dockerfile).
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      args:
-        VITE_BACKEND_URL: http://localhost:8081
-        VITE_HOURS_CLOSE_TICKETS_AUTO: 24
     depends_on:
       - backend
     ports:
-      - "3001:3001"
+      - "${FRONTEND_HOST_PORT:-3001}:3001"
     restart: unless-stopped
 
 volumes:
