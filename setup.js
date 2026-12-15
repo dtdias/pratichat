@@ -693,7 +693,9 @@ function printFilled(values, filled) {
 
 function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, {
-    cwd: ROOT, env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts,
+    cwd: ROOT, env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    // Filhos nunca leem o stdin do setup: as respostas do usuário (ou do pipe) são deste processo.
+    stdio: ['ignore', 'pipe', 'pipe'], ...opts,
   });
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '', error: r.error };
 }
@@ -721,8 +723,14 @@ function versionAtLeast(v, min) {
   return true;
 }
 
+// true/false somente com resposta clara do docker. Qualquer outra falha (daemon parado, binário ausente,
+// permissão) lança SetupError: antes, falha virava "sem volume" e disparava rotação silenciosa de segredos.
 function volumeExists(name) {
-  return run(DOCKER, ['volume', 'inspect', name]).status === 0;
+  const r = run(DOCKER, ['volume', 'inspect', name]);
+  if (r.status === 0) return true;
+  const msg = `${r.stderr}${r.stdout}`.trim();
+  if (r.status !== null && /no such volume/i.test(msg)) return false;
+  throw new SetupError(`não consegui verificar o volume ${name} (Docker parado ou inacessível?): ${msg || (r.error && r.error.message) || 'sem saída'}`);
 }
 
 function portFree(port) {
@@ -772,21 +780,14 @@ async function waitBackend(port) {
 }
 
 // Conta Users + Companies. count === null => não foi possível verificar.
-function countCoreRows(values) {
-  const b = values.backend;
-  const q = 'SELECT (SELECT count(*) FROM "Users") + (SELECT count(*) FROM "Companies")';
-  let r;
-  if (b.DB_MODE === 'embedded') {
-    r = compose(['exec', '-T', 'postgres', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', b.DB_USER, '-d', b.DB_NAME, '-At', '-c', q]);
-  } else {
-    r = run(DOCKER, ['run', '--rm', '--add-host', 'host.docker.internal:host-gateway', '-e', 'PGPASSWORD',
-      'postgres:14', 'psql', '-h', b.DB_HOST, '-p', b.DB_PORT, '-U', b.DB_USER, '-d', b.DB_NAME,
-      '-v', 'ON_ERROR_STOP=1', '-At', '-c', q],
-    { env: { ...process.env, PGPASSWORD: b.DB_PASS } });
-  }
-  if (r.status !== 0) return { count: null, error: (r.stderr || r.stdout).trim() };
-  const n = Number(r.stdout.trim().split(/\r?\n/).pop());
-  return Number.isInteger(n) ? { count: n } : { count: null, error: r.stdout.trim() };
+// Contagem feita pelo próprio backend (mesmo banco, embutido ou externo): sem psql, sem aspas no argv.
+// Qualquer falha vira { count: null, error } => decideSeed não semeia.
+function countCoreRows() {
+  const r = compose(['exec', '-T', '-e', 'CREATE_ADMIN_COUNT', 'backend', 'node', 'dist/scripts/setupAdmin.js'],
+    { env: { ...process.env, CREATE_ADMIN_COUNT: '1' } });
+  if (r.status !== 0) return { count: null, error: (r.stderr || r.stdout || 'sem saída do backend').trim() };
+  const m = /^CONTAGEM=(\d+)$/m.exec(r.stdout);
+  return m ? { count: Number(m[1]) } : { count: null, error: `saída inesperada do backend: ${r.stdout.trim().slice(0, 200)}` };
 }
 
 // Só semeia banco verificado e vazio.
@@ -820,18 +821,55 @@ function stopEmbeddedDb() {
 
 /* ------------------------------------------------------------------ IO */
 
-function createIO() {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: !!process.stdin.isTTY });
+// streams: opcional (testes). Com terminal, o eco do que é digitado passa por rl._writeToOutput,
+// que fica silenciado durante askSecret (senha não aparece na tela).
+// Aviso de senha visível, decidido em função pura (testável):
+// - sem terminal (ex.: container com -i sem -t): o eco é do próprio terminal do host, não há mascaramento;
+// - terminal sem a API interna rl._writeToOutput (Node diferente): não há como mascarar; avisar, não falhar em silêncio.
+function plainSecretWarning({ terminal, canMute }) {
+  if (!terminal) return 'AVISO: sem terminal interativo (modo container): a senha digitada FICARÁ VISÍVEL na tela.';
+  if (!canMute) return 'AVISO: esta versão do Node não permite ocultar a senha no terminal: a senha digitada FICARÁ VISÍVEL.';
+  return null;
+}
+
+function createIO(streams = {}) {
+  const input = streams.input || process.stdin;
+  const output = streams.output || process.stdout;
+  const terminal = streams.terminal !== undefined ? streams.terminal : !!input.isTTY;
+  const rl = readline.createInterface({ input, output, terminal });
+  let muted = false;
+  const canMute = typeof rl._writeToOutput === 'function';
+  if (terminal && canMute) {
+    const orig = rl._writeToOutput.bind(rl);
+    rl._writeToOutput = (s) => { if (!muted) orig(s); };
+  }
+  // Aviso único, antes do primeiro prompt de senha quando a entrada não é mascarada.
+  let warnedSecret = false;
+  const secretWarning = plainSecretWarning({ terminal, canMute });
   const lines = [];
   let waiting = null;
   let closed = false;
   rl.on('line', (l) => { if (waiting) { const w = waiting; waiting = null; w(l); } else lines.push(l); });
   rl.on('close', () => { closed = true; if (waiting) { const w = waiting; waiting = null; w(null); } });
   const readRaw = (prompt) => {
-    process.stdout.write(prompt);
+    output.write(prompt);
     if (lines.length) return Promise.resolve(lines.shift());
     if (closed) return Promise.resolve(null);
     return new Promise((resolve) => { waiting = resolve; });
+  };
+  const askSecret = async (prompt) => {
+    if (secretWarning && !warnedSecret) { warnedSecret = true; output.write(`${secretWarning}\n`); }
+    output.write(prompt);
+    muted = true;
+    let v;
+    try {
+      v = lines.length ? lines.shift() : (closed ? null : await new Promise((resolve) => { waiting = resolve; }));
+    } finally {
+      muted = false;
+    }
+    output.write('\n');
+    if (v === null) throw new SetupError('entrada encerrada (stdin fechado)');
+    return v;
   };
   const readLine = async (prompt) => {
     const v = await readRaw(prompt);
@@ -840,6 +878,17 @@ function createIO() {
   };
   return {
     readLine,
+    askSecret,
+    // Sim/Não com padrão explícito (Enter aceita o padrão).
+    async yesNoDefault(question, defYes) {
+      for (;;) {
+        const v = (await readLine(`${question} `)).trim().toLowerCase();
+        if (v === '') return defYes;
+        if (v === 's' || v === 'sim' || v === 'y') return true;
+        if (v === 'n' || v === 'nao' || v === 'não') return false;
+        out('  Responda s ou n.');
+      }
+    },
     async yesNo(question) {
       for (;;) {
         const v = (await readLine(`${question} `)).trim().toLowerCase();
@@ -857,7 +906,8 @@ function createIO() {
       out(`  Padrão: ${shownDef}  (Enter aceita o padrão)`);
       if (spec.key === 'DB_HOST' && def === 'localhost') out('  Atenção: localhost dentro do container não é a máquina host.');
       for (;;) {
-        const raw = (await readLine('  > ')).trim();
+        // Segredos (senhas, chaves) usam entrada oculta; o resto é linha normal.
+        const raw = ((spec.secret ? await askSecret('  > ') : await readLine('  > '))).trim();
         let input = raw;
         if (input === '') {
           if (def !== undefined && def !== '') input = def;
@@ -873,14 +923,263 @@ function createIO() {
   };
 }
 
+/* ------------------------------------------------------- administrador */
+
+const ADMIN_DEFAULT = { name: 'Admin', email: 'admin@admin.com', password: '123456', company: 'Empresa 1' };
+const ADMIN_MIN_PASSWORD = 8;
+// Resultado do último seed/criação, para o resumo final.
+const RESULT = { admin: null, seeded: false };
+const SEED_ENV_NAMES = ['SEED_ADMIN_NAME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'SEED_COMPANY_NAME'];
+const CREATE_ADMIN_ENV_NAMES = ['CREATE_ADMIN_NAME', 'CREATE_ADMIN_EMAIL', 'CREATE_ADMIN_PASSWORD',
+  'CREATE_ADMIN_COMPANY_ID', 'CREATE_ADMIN_SUPER'];
+const CREATE_ADMIN_MESSAGES = {
+  1: 'dados inválidos ou erro (veja a mensagem acima)',
+  3: 'empresa não encontrada',
+  4: 'limite de usuários do plano atingido',
+};
+
+function checkNewPassword(p) {
+  if (typeof p !== 'string' || p.length < ADMIN_MIN_PASSWORD) return { error: `senha: mínimo ${ADMIN_MIN_PASSWORD} caracteres` };
+  if (p === ADMIN_DEFAULT.password) return { error: 'senha: não pode ser a senha padrão 123456' };
+  if (/[\r\n]/.test(p)) return { error: 'senha inválida' };
+  return { value: p };
+}
+
+function checkAdminName(v) {
+  return v.length >= 2 ? { value: v } : { error: 'mínimo 2 caracteres' };
+}
+
+function checkEmail(v) {
+  return validate({ kind: 'email' }, v);
+}
+
+// Pergunta com padrão (Enter aceita). `check` devolve { value } ou { error }.
+async function askText(io, label, def, check) {
+  for (;;) {
+    out(`  ${label}${def !== undefined ? ` (padrão: ${def})` : ''}`);
+    const raw = (await io.readLine('  > ')).trim();
+    const v = raw === '' && def !== undefined ? def : raw;
+    const r = check(v);
+    if (r.error) { out(`  ${r.error}`); continue; }
+    return r.value;
+  }
+}
+
+async function askNewPassword(io) {
+  for (;;) {
+    const p1 = await io.askSecret('  Senha do administrador (mínimo 8, oculta): ');
+    const r = checkNewPassword(p1);
+    if (r.error) { out(`  ${r.error}`); continue; }
+    const p2 = await io.askSecret('  Confirme a senha: ');
+    if (p1 !== p2) { out('  As senhas não conferem. Tente de novo.'); continue; }
+    return p1;
+  }
+}
+
+// Nome da empresa (banco novo): sempre perguntado no interativo (padrão "Empresa 1"), inclusive com "Não criar admin".
+// Não interativo: SETUP_COMPANY_NAME ou o padrão.
+const COMPANY_DEFAULT = ADMIN_DEFAULT.company;
+const COMPANY_MAX = 100;
+function checkCompanyName(v) {
+  const s = String(v || '').trim();
+  if (s.length < 2) return { error: 'mínimo 2 caracteres' };
+  if (s.length > COMPANY_MAX) return { error: `máximo ${COMPANY_MAX} caracteres` };
+  if (/[\r\n]/.test(s)) return { error: 'nome inválido' };
+  return { value: s };
+}
+
+async function chooseCompany(io) {
+  if (io && io.interactive) return askText(io, 'Nome da empresa', COMPANY_DEFAULT, checkCompanyName);
+  const raw = process.env.SETUP_COMPANY_NAME;
+  if (raw === undefined || raw.trim() === '') return COMPANY_DEFAULT;
+  const c = checkCompanyName(raw);
+  if (c.error) throw new SetupError(`SETUP_COMPANY_NAME: ${c.error}`);
+  return c.value;
+}
+
+// Não interativo: SETUP_ADMIN_* ou null (padrão, com aviso).
+function adminFromEnv(env, company = COMPANY_DEFAULT) {
+  const email = (env.SETUP_ADMIN_EMAIL || '').trim();
+  const password = env.SETUP_ADMIN_PASSWORD || '';
+  if (!email && !password) {
+    out('AVISO: sem SETUP_ADMIN_EMAIL/SETUP_ADMIN_PASSWORD: usando o usuário padrão admin@admin.com / 123456.');
+    out('       Essa senha é PÚBLICA: troque no primeiro acesso ou crie outro admin com --create-admin.');
+    return null;
+  }
+  if (!email || !password) throw new SetupError('informe SETUP_ADMIN_EMAIL e SETUP_ADMIN_PASSWORD juntos.');
+  const e = checkEmail(email);
+  if (e.error) throw new SetupError(`SETUP_ADMIN_EMAIL: ${e.error}`);
+  const p = checkNewPassword(password);
+  if (p.error) throw new SetupError(`SETUP_ADMIN_PASSWORD: ${p.error}`);
+  return {
+    name: (env.SETUP_ADMIN_NAME || ADMIN_DEFAULT.name).trim(),
+    email: e.value,
+    password: p.value,
+    company,
+  };
+}
+
+// Banco novo: interativo pergunta (padrão Sim); não interativo lê o ambiente. null = usuário padrão.
+// `company` já foi escolhido por chooseCompany (vale também quando não se cria admin).
+async function chooseAdmin(io, company = COMPANY_DEFAULT) {
+  if (io && io.interactive) {
+    out('\nUsuário administrador inicial:');
+    out('  Se você não criar agora, o usuário será admin@admin.com com senha 123456 (PÚBLICA).');
+    if (!(await io.yesNoDefault('Deseja criar agora o usuário administrador inicial? (S/n)', true))) {
+      out('AVISO: senha padrão pública (admin@admin.com / 123456). Troque no primeiro acesso.');
+      out('       Crie outro admin depois com: ./setup.sh --create-admin');
+      return null;
+    }
+    const name = await askText(io, 'Nome do administrador', ADMIN_DEFAULT.name, checkAdminName);
+    const email = await askText(io, 'E-mail do administrador', undefined, checkEmail);
+    const password = await askNewPassword(io);
+    return { name, email, password, company };
+  }
+  return adminFromEnv(process.env, company);
+}
+
+// Seed: sempre repassa SEED_COMPANY_NAME; SEED_ADMIN_* só com admin. Senha só no ambiente do processo e
+// `-e NOME` (sem valor no argv). SEED_* herdado do shell é removido: só vale o que o setup decidiu.
+function seedInvocation(admin, companyName = COMPANY_DEFAULT) {
+  const env = { ...process.env };
+  for (const n of SEED_ENV_NAMES) delete env[n];
+  env.SEED_COMPANY_NAME = companyName;
+  if (admin) {
+    env.SEED_ADMIN_NAME = admin.name;
+    env.SEED_ADMIN_EMAIL = admin.email;
+    env.SEED_ADMIN_PASSWORD = admin.password;
+  }
+  const args = ['compose', 'exec', '-T', ...SEED_ENV_NAMES.flatMap((n) => ['-e', n]), 'backend', 'npm', 'run', 'db:seed'];
+  return { args, env };
+}
+
+function createAdminInvocation(a) {
+  const extra = {
+    CREATE_ADMIN_NAME: a.name,
+    CREATE_ADMIN_EMAIL: a.email,
+    CREATE_ADMIN_PASSWORD: a.password,
+    CREATE_ADMIN_COMPANY_ID: String(a.companyId),
+    CREATE_ADMIN_SUPER: a.super ? 'true' : 'false',
+  };
+  const args = ['compose', 'exec', '-T', ...CREATE_ADMIN_ENV_NAMES.flatMap((n) => ['-e', n]),
+    'backend', 'node', 'dist/scripts/setupAdmin.js'];
+  return { args, env: { ...process.env, ...extra } };
+}
+
+// Lista as empresas pelo próprio backend (mesmo banco, embutido ou externo). Sem psql e sem aspas no argv:
+// aspas duplas em argumento derrubavam o processo pai no spawn do docker compose.
+function listCompanies() {
+  const inv = { args: ['compose', 'exec', '-T', '-e', 'CREATE_ADMIN_LIST', 'backend', 'node', 'dist/scripts/setupAdmin.js'] };
+  const r = compose(inv.args.slice(1), { env: { ...process.env, CREATE_ADMIN_LIST: '1' } });
+  if (r.status !== 0) throw new SetupError(`não consegui listar as empresas (o backend está em execução?): ${(r.stderr || r.stdout).trim()}`);
+  return r.stdout.split(/\r?\n/).filter((l) => /^\d+\|/.test(l)).map((line) => {
+    const [id, ...rest] = line.split('|');
+    return { id: Number(id), name: rest.join('|') };
+  });
+}
+
+// --create-admin: cria um administrador adicional. Interativo lista empresas; não interativo lê SETUP_*.
+async function runCreateAdmin(io, values) {
+  let a;
+  if (io && io.interactive) {
+    const companies = listCompanies(values);
+    out('\nEmpresas existentes:');
+    companies.forEach((c) => out(`  ${c.id}) ${c.name}`));
+    const companyId = Number(await askText(io, 'ID da empresa', '1', (v) => (
+      /^\d+$/.test(v) && companies.some((c) => c.id === Number(v)) ? { value: v } : { error: 'use um ID da lista' })));
+    const name = await askText(io, 'Nome do administrador', ADMIN_DEFAULT.name, checkAdminName);
+    const email = await askText(io, 'E-mail do administrador', undefined, checkEmail);
+    const password = await askNewPassword(io);
+    out('\nSuper administrador: acessa TODAS as empresas e gerencia planos, avisos, ajuda, a lista de empresas, criar e apagar empresas.');
+    out('Admin comum enxerga só a própria empresa.');
+    const isSuper = await io.yesNo('Tornar super administrador? (s/N)');
+    a = { name, email, password, companyId, super: isSuper };
+  } else {
+    const email = (process.env.SETUP_ADMIN_EMAIL || '').trim();
+    const password = process.env.SETUP_ADMIN_PASSWORD || '';
+    if (!email || !password) throw new SetupError('--create-admin não interativo exige SETUP_ADMIN_EMAIL e SETUP_ADMIN_PASSWORD.');
+    const e = checkEmail(email);
+    if (e.error) throw new SetupError(`SETUP_ADMIN_EMAIL: ${e.error}`);
+    const p = checkNewPassword(password);
+    if (p.error) throw new SetupError(`SETUP_ADMIN_PASSWORD: ${p.error}`);
+    a = {
+      name: (process.env.SETUP_ADMIN_NAME || ADMIN_DEFAULT.name).trim(),
+      email: e.value,
+      password: p.value,
+      companyId: Number(process.env.SETUP_COMPANY_ID || 1),
+      super: process.env.SETUP_ADMIN_SUPER === 'true',
+    };
+  }
+  const inv = createAdminInvocation(a);
+  const r = spawnSync(DOCKER, inv.args, { cwd: ROOT, env: inv.env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  if (r.stdout && r.stdout.trim()) out(r.stdout.trim());
+  if (r.stderr && r.stderr.trim()) err(r.stderr.trim());
+  if (r.status === 0) {
+    out(`Administrador ${a.email} criado (empresa ${a.companyId}, super ${a.super ? 'sim' : 'não'}).`);
+    return 0;
+  }
+  // Código 2 já tem a mensagem completa no stderr do script (acima): não repete.
+  if (r.status !== 2) out(CREATE_ADMIN_MESSAGES[r.status] || 'falha ao criar administrador (o backend está em execução? veja: docker compose ps)');
+  return r.status || 1;
+}
+
 /* ------------------------------------------------------------ argumentos */
 
+// --rename-company: troca o nome de UMA empresa (pelo id). Interativo: lista, pede id (padrão 1), novo nome,
+// mostra o impacto e confirma (s/N). Nada é gravado sem confirmação. deps injetáveis só para teste.
+const RENAME_ENV_NAMES = ['CREATE_ADMIN_RENAME', 'RENAME_COMPANY_ID', 'RENAME_COMPANY_NAME'];
+const RENAME_IMPACT = [
+  'Atenção: o nome aparece para os usuários dessa empresa em:',
+  '  - barra do topo, "Bem vindo a <empresa>" (frontend/src/layout/index.js);',
+  '  - lista de empresas do super administrador (frontend/src/pages/Companies/index.js);',
+  '  - relatórios do dashboard, campo companyName (backend/src/services/ReportService/DashbardDataService.ts).',
+  'O id, os usuários, os planos e os dados não mudam. Nenhum e-mail do código usa o nome da empresa (grep).',
+];
+
+function renameInvocation(id, name) {
+  const args = ['exec', '-T', ...RENAME_ENV_NAMES.flatMap((n) => ['-e', n]), 'backend', 'node', 'dist/scripts/setupAdmin.js'];
+  return { args, env: { ...process.env, CREATE_ADMIN_RENAME: '1', RENAME_COMPANY_ID: String(id), RENAME_COMPANY_NAME: name } };
+}
+
+async function runRenameCompany(io, deps = {}) {
+  if (!io || !io.interactive) throw new SetupError('--rename-company é interativo (pede o id, o novo nome e confirma).');
+  const list = deps.listCompanies || listCompanies;
+  const rename = deps.renameCompany || ((id, name) => {
+    const inv = renameInvocation(id, name);
+    return compose(inv.args, { env: inv.env });
+  });
+  const companies = list();
+  if (!companies.length) throw new SetupError('nenhuma empresa encontrada (o backend está em execução? docker compose ps)');
+  out('\nEmpresas existentes:');
+  companies.forEach((c) => out(`  ${c.id}) ${c.name}`));
+  const raw = (await io.readLine('ID da empresa a renomear [1]: ')).trim() || '1';
+  if (!/^\d+$/.test(raw)) throw new SetupError(`id inválido: "${raw.slice(0, 20)}". Use um número da lista. Nada foi alterado.`);
+  const id = Number(raw);
+  const current = companies.find((c) => c.id === id);
+  if (!current) {
+    throw new SetupError(`empresa ${id} não existe (ids válidos: ${companies.map((c) => c.id).join(', ')}). Nada foi alterado.`);
+  }
+  const newName = await askText(io, 'Novo nome da empresa', undefined, checkCompanyName);
+  out('');
+  RENAME_IMPACT.forEach((l) => out(l));
+  out(`\nRenomear "${current.name}" (id ${id}) para "${newName}"?`);
+  if (!(await io.yesNo('Confirmar a renomeação? (s/N)'))) { out('Nada alterado.'); return 0; }
+  const r = rename(id, newName);
+  if (r.stdout && r.stdout.trim()) out(r.stdout.trim());
+  if (r.stderr && r.stderr.trim()) err(r.stderr.trim());
+  if (r.status === 0) { out(`Empresa de id ${id} renomeada.`); return 0; }
+  if (!(r.stderr || '').trim()) out('falha ao renomear (o backend está em execução? veja: docker compose ps)');
+  return r.status || 1;
+}
+
 function parseArgs(argv) {
-  const o = { edit: false, nonInteractive: false, skipUp: false, help: false, unknown: [] };
+  const o = { edit: false, nonInteractive: false, skipUp: false, createAdmin: false, renameCompany: false, help: false, unknown: [] };
   for (const a of argv) {
     if (a === '--edit') o.edit = true;
     else if (a === '--non-interactive') o.nonInteractive = true;
     else if (a === '--skip-up') o.skipUp = true;
+    else if (a === '--create-admin') o.createAdmin = true;
+    else if (a === '--rename-company') o.renameCompany = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else o.unknown.push(a);
   }
@@ -897,6 +1196,13 @@ Opções:
                      Valores podem vir de variáveis de ambiente com o mesmo nome (ex.: DB_HOST=...).
                      Em instalação legada/segredos públicos, mantém os valores legados (com aviso).
   --skip-up          só grava os .env; não sobe containers nem roda seed
+  --create-admin     cria um administrador adicional numa instalação existente (pergunta nome, e-mail,
+                     senha oculta e empresa). Não interativo: SETUP_ADMIN_EMAIL, SETUP_ADMIN_PASSWORD,
+                     SETUP_ADMIN_NAME, SETUP_COMPANY_ID, SETUP_ADMIN_SUPER=true|false.
+  Não interativo (banco novo): SETUP_ADMIN_EMAIL + SETUP_ADMIN_PASSWORD criam o admin; sem elas,
+                     usa admin@admin.com / 123456 (senha pública, com aviso). SETUP_COMPANY_NAME e
+                     SETUP_ADMIN_NAME são opcionais.
+  --rename-company   renomeia uma empresa existente (lista, pede o id e o novo nome, confirma). Só interativo.
   --help             mostra esta ajuda
 
 Arquivos: backend/.env (fonte), frontend/.env e .env (raiz: derivado, 600, com as credenciais
@@ -946,7 +1252,7 @@ function defaultDeps() {
     checkExternalDb,
     stopEmbeddedDb,
     composeConfig: () => compose(['config', '-q']),
-    composeUp: () => spawnSync(DOCKER, ['compose', 'up', '--build', '-d'], { cwd: ROOT, env: process.env, stdio: 'inherit' }).status === 0,
+    composeUp: () => spawnSync(DOCKER, ['compose', 'up', '--build', '-d'], { cwd: ROOT, env: process.env, stdio: ['ignore', 'inherit', 'inherit'] }).status === 0,
     waitBackend,
   };
 }
@@ -989,16 +1295,22 @@ async function bringUp(io, values, prevMode, deps = defaultDeps()) {
   if (decision === 'ja-tem-dados') {
     out('\nBanco já tem dados (Users/Companies). Seed NÃO executado.');
   } else if (decision === 'nao-verificado') {
-    out(`\nNão foi possível verificar se o banco está vazio; seed NÃO executado. ${check.error || ''}`);
-    out('Se for banco novo: docker compose exec backend npm run db:seed');
+    out(`\nERRO: não foi possível verificar se o banco está vazio; seed NÃO executado.\n${check.error || ''}`);
+    out('Corrija a causa (docker compose ps / docker compose logs backend) e rode de novo. Não semeie às cegas.');
+    return 1;
   } else {
     let go = true;
     if (b.DB_MODE === 'external') go = await io.yesNo('\nBanco externo vazio. Executar o seed agora (cria empresa e usuário padrão)? (s/N)');
     if (go) {
+      const company = await chooseCompany(io);
+      const admin = await chooseAdmin(io, company);
+      const inv = seedInvocation(admin, company);
       out('Banco vazio: executando seed (npm run db:seed)...');
-      const seed = spawnSync(DOCKER, ['compose', 'exec', '-T', 'backend', 'npm', 'run', 'db:seed'], { cwd: ROOT, env: process.env, stdio: 'inherit' });
+      const seed = spawnSync(DOCKER, inv.args, { cwd: ROOT, env: inv.env, stdio: ['ignore', 'inherit', 'inherit'] });
       if (seed.status !== 0) { out('Seed falhou. Veja a saída acima.'); return 1; }
-      out('Seed concluído. Troque a senha do usuário padrão criado pelo seed (ver README) imediatamente.');
+      RESULT.seeded = true;
+      RESULT.admin = admin ? { email: admin.email, custom: true } : { email: ADMIN_DEFAULT.email, custom: false };
+      out('Seed concluído.');
     } else {
       out('Seed não executado.');
     }
@@ -1012,6 +1324,14 @@ function finalMessage(values) {
   out(`Aplicação: ${b.FRONTEND_URL}  (porta do host ${values.root.FRONTEND_HOST_PORT})`);
   out(`Backend:   ${b.BACKEND_URL}  (porta do host ${values.root.BACKEND_HOST_PORT})`);
   out(`Banco:     ${dbSummary(values)}`);
+  if (RESULT.seeded && RESULT.admin && RESULT.admin.custom) {
+    out(`Administrador criado: ${RESULT.admin.email} (a senha digitada não é exibida).`);
+  } else if (RESULT.seeded) {
+    out('Usuário padrão: admin@admin.com / 123456 — senha PÚBLICA: troque no primeiro acesso.');
+    out('Crie outro admin depois com: ./setup.sh --create-admin');
+  } else {
+    out('Seed não executado: nenhum usuário novo foi criado. Para criar um admin: ./setup.sh --create-admin');
+  }
   out('Comandos: docker compose ps | docker compose logs -f backend | ./setup.sh --edit');
 }
 
@@ -1079,7 +1399,24 @@ async function main(argv) {
     if (nodeMajor < MIN_NODE_MAJOR) throw new SetupError(`Node ${process.versions.node} é antigo; precisa >= ${MIN_NODE_MAJOR}.`);
 
     const state = loadState();
-    DOCKER = resolveDocker() || 'docker';
+    const dockerBin = resolveDocker();
+    if (!dockerBin) throw new SetupError('Docker não encontrado. Instale/inicie o Docker Desktop (ou o Docker Engine).');
+    DOCKER = dockerBin;
+    // Cliente existe não basta: sem daemon, nenhuma decisão de segredo/volume pode ser tomada no escuro.
+    const daemon = run(DOCKER, ['version', '--format', '{{.Server.Version}}']);
+    if (daemon.status !== 0) {
+      throw new SetupError(`Docker instalado, mas o daemon não respondeu (Docker Desktop parado?): ${(daemon.stderr || daemon.stdout || daemon.error && daemon.error.message || '').trim()}`);
+    }
+    if (opts.createAdmin) {
+      if (state.backend.text === null) throw new SetupError('backend/.env não existe: rode ./setup.sh primeiro.');
+      const cv = { backend: { ...state.backend.values }, frontend: {}, root: { ...state.root.values } };
+      // `return await`: com `return promise` o finally (io.close) rodaria antes dos prompts.
+      return await runCreateAdmin(io, cv);
+    }
+    if (opts.renameCompany) {
+      if (state.backend.text === null) throw new SetupError('backend/.env não existe: rode ./setup.sh primeiro.');
+      return await runRenameCompany(io);
+    }
     const be = state.backend.values;
     const legacyVolume = volumeExists(LEGACY_VOLUME);
     const legacy = legacyVolume && (be.DB_USER === undefined || be.DB_PASS === undefined || be.DB_NAME === undefined);
@@ -1113,7 +1450,7 @@ async function main(argv) {
         out('Não aplicado. Para aplicar depois: docker compose up -d --build');
         return 0;
       }
-      return applyAndUp(io, values, prevMode);
+      return await applyAndUp(io, values, prevMode);
     }
 
     // B3: segredos públicos ou instalação legada: mostra impacto e pede (a) manter ou (b) rotacionar.
@@ -1144,16 +1481,18 @@ async function main(argv) {
         printFilled(values, r.filled);
       }
       if (io && !opts.skipUp) {
-        out('\n1) Manter e subir (padrão)   2) Editar variáveis   3) Sair');
+        out('\n1) Manter e subir (padrão)   2) Editar variáveis   3) Sair   4) Criar administrador adicional   5) Renomear empresa');
         const choice = (await io.readLine('Escolha [1]: ')).trim() || '1';
         if (choice === '3') return 0;
+        if (choice === '4') return await runCreateAdmin(io, values);
+        if (choice === '5') return await runRenameCompany(io);
         if (choice === '2') {
           if (!(await runEdit(io, state, values))) return 0;
           describeChanges(state, values).forEach((d) => out(`  ${d}`));
           if (!(await io.yesNo('Gravar estas alterações (com backup)? (s/N)'))) return 0;
           applyValues(state, values).forEach((f) => out(`Gravado: ${f}`));
           if (!(await io.yesNo('Aplicar agora com docker compose up -d --build? (s/N)'))) return 0;
-          return applyAndUp(io, values, prevMode);
+          return await applyAndUp(io, values, prevMode);
         }
       }
     } else {
@@ -1170,7 +1509,7 @@ async function main(argv) {
     if (!io && values.backend.DB_MODE === 'external') {
       throw new SetupError('banco externo exige confirmação interativa (migrations). Rode sem --non-interactive, ou use --skip-up.');
     }
-    return applyAndUp(io, values, prevMode);
+    return await applyAndUp(io, values, prevMode);
   } catch (e) {
     if (e instanceof SetupError) { err(`\nERRO: ${e.message}`); return 1; }
     throw e;
@@ -1179,10 +1518,29 @@ async function main(argv) {
   }
 }
 
+// Guarda contra fim silencioso: se o processo esvazia o loop de eventos (ou sai) antes de main() concluir,
+// imprime a interrupção e sai com 1. Nunca parece sucesso.
+const INTERRUPTED_MSG = '\nsetup interrompido inesperadamente: o processo terminou sem concluir e sem erro reportado.\n'
+  + 'Nada além do que já foi gravado foi aplicado. Confira backend/.env antes de confiar nos segredos e rode de novo.';
+function installExitGuard(proc, report) {
+  const guard = { settled: false };
+  const interrupted = () => {
+    if (guard.settled) return;
+    guard.settled = true;
+    report(INTERRUPTED_MSG);
+    proc.exitCode = 1;
+  };
+  proc.on('beforeExit', interrupted);
+  proc.on('exit', interrupted);
+  guard.settle = (code) => { guard.settled = true; proc.exitCode = code; };
+  return guard;
+}
+
 if (require.main === module) {
+  const guard = installExitGuard(process, (m) => err(m));
   main(process.argv.slice(2)).then(
-    (code) => { process.exitCode = code; },
-    (e) => { err(`Erro inesperado: ${e && e.stack ? e.stack : e}`); process.exitCode = 1; },
+    (code) => guard.settle(code),
+    (e) => { err(`Erro inesperado: ${e && e.stack ? e.stack : e}`); guard.settle(1); },
   );
 }
 
@@ -1212,6 +1570,18 @@ module.exports = {
   KEY_COMMENTS,
   bringUp,
   SECURITY_KEYS,
+  createIO,
+  chooseAdmin,
+  adminFromEnv,
+  checkNewPassword,
+  seedInvocation,
+  createAdminInvocation,
+  runCreateAdmin,
+  ADMIN_DEFAULT,
+  RESULT,
+  SEED_ENV_NAMES,
+  CREATE_ADMIN_ENV_NAMES,
+  setDockerForTest: (d) => { DOCKER = d; },
   parseArgs,
   decideSeed,
   shownValue,
@@ -1221,4 +1591,14 @@ module.exports = {
   groupStatus,
   describeChanges,
   HELP,
+  installExitGuard,
+  checkCompanyName,
+  plainSecretWarning,
+  chooseCompany,
+  runRenameCompany,
+  renameInvocation,
+  RENAME_IMPACT,
+  volumeExists,
+  countCoreRows,
+  INTERRUPTED_MSG,
 };

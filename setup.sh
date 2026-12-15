@@ -4,6 +4,17 @@
 # com o projeto montado e o Docker do host (/var/run/docker.sock).
 set -eu
 
+# Whitelist (mesmo critério do setup.cmd): só estas opções passam; o argumento não é ecoado.
+for a in "$@"; do
+  case "$a" in
+    --edit|--non-interactive|--skip-up|--create-admin|--rename-company|--help|-h) ;;
+    *)
+      echo "ERRO: opção desconhecida (argumento não exibido por segurança)." >&2
+      echo "Opções válidas: --edit --non-interactive --skip-up --create-admin --rename-company --help" >&2
+      exit 2 ;;
+  esac
+done
+
 DIR=$(cd "$(dirname "$0")" && pwd)
 # Git Bash no Windows: node.exe e docker.exe precisam de caminho Windows (C:/...), não /c/...
 HOSTDIR=$DIR
@@ -35,5 +46,6 @@ exec docker run --rm $TTY_FLAG \
   -v /var/run/docker.sock:/var/run/docker.sock \
   --add-host=host.docker.internal:host-gateway \
   -e SETUP_IN_CONTAINER=1 -e COMPOSE_PROJECT_NAME \
+  -e SETUP_ADMIN_NAME -e SETUP_ADMIN_EMAIL -e SETUP_ADMIN_PASSWORD -e SETUP_COMPANY_NAME -e SETUP_COMPANY_ID -e SETUP_ADMIN_SUPER \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
   node:20-alpine sh -c 'apk add --no-cache docker-cli docker-cli-compose docker-cli-buildx >/dev/null && exec node setup.js "$@"' sh "$@"

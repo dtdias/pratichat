@@ -116,6 +116,8 @@ Sem o setup, `docker compose up` não funciona: o Compose depende do `.env` da r
 | `--edit` | Altera variáveis já configuradas, com aviso de impacto e confirmação antes de cada uma |
 | `--non-interactive` | Não pergunta: usa padrões e gera segredos. Falha se faltar obrigatória sem padrão. Valores podem vir de variáveis de ambiente com o mesmo nome (ex.: `DB_HOST=...`). Banco externo exige modo interativo |
 | `--skip-up` | Só grava os `.env`; não sobe containers nem roda seed |
+| `--create-admin` | Cria um administrador adicional numa instalação existente (ver "Usuário administrador") |
+| `--rename-company` | Renomeia uma empresa existente, pelo id, com confirmação (ver "Renomear empresa") |
 | `--help` | Mostra a ajuda |
 
 Exemplo: `./setup.sh --non-interactive --skip-up`.
@@ -184,14 +186,9 @@ instalação, ele mostra o impacto e pergunta:
 | Backend | [http://localhost:8081](http://localhost:8081) |
 | WAHA | Serviço interno `waha:3000` |
 
-Login inicial (usuário padrão do seed):
-
-```text
-E-mail: admin@admin.com
-Senha: 123456
-```
-
-Troque a senha imediatamente em ambientes compartilhados.
+Login: use o administrador criado no setup (o e-mail informado; a senha digitada não é
+exibida em lugar nenhum). Se você optou pelo padrão, o usuário é `admin@admin.com`
+com senha `123456`: essa senha é pública e precisa ser trocada no primeiro acesso.
 
 ### Verificar serviços
 
@@ -200,16 +197,81 @@ docker compose ps
 docker compose logs -f backend
 ```
 
-### Criar dados iniciais (seed)
+### Usuário administrador
 
-O setup roda o seed sozinho quando o banco está vazio. Para rodar manualmente, em
-banco novo apenas:
+Em banco novo, o setup pergunta primeiro o nome da empresa (padrão `Empresa 1`). Essa
+pergunta vale também se você não criar administrador. Depois pergunta se deve criar
+agora o administrador inicial (padrão Sim). Se sim, pergunta nome, e-mail e senha
+(oculta, digitada duas vezes, mínimo 8 caracteres, nunca `123456`). Se não, cria
+`admin@admin.com` com senha `123456`, com aviso de senha pública.
+
+Sem terminal interativo (`--non-interactive`), o setup lê `SETUP_COMPANY_NAME` (opcional,
+usado mesmo sem administrador) e `SETUP_ADMIN_EMAIL` / `SETUP_ADMIN_PASSWORD` do ambiente
+(opcionais: `SETUP_ADMIN_NAME`). Sem as duas últimas, usa `admin@admin.com` / `123456` com
+aviso. Nenhuma senha é gerada aleatoriamente nem gravada em arquivo.
+
+Para criar outro administrador numa instalação que já tem dados:
 
 ```powershell
-docker compose exec backend npm run db:seed
+.\setup.cmd --create-admin
 ```
 
-O seed cria um usuário padrão com senha conhecida. Troque-a imediatamente.
+Ele lista as empresas, pergunta nome, e-mail e senha, e pergunta se o novo usuário é
+super administrador. Super acessa todas as empresas e gerencia planos, avisos, ajuda e
+a lista de empresas; admin comum enxerga só a própria empresa. Recusa e-mail que já
+existe, sem alterar nada.
+
+Seed manual (banco novo apenas). Passe as variáveis por nome, para o valor não entrar
+na linha de comando:
+
+```powershell
+$env:SEED_ADMIN_EMAIL = "voce@empresa.com"; $env:SEED_ADMIN_PASSWORD = "uma-senha-forte"
+docker compose exec -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD backend npm run db:seed
+```
+
+Sem as variáveis, o seed cria `admin@admin.com` / `123456` (senha pública). Troque-a
+imediatamente.
+
+### Renomear empresa
+
+```powershell
+.\setup.cmd --rename-company
+```
+
+Lista as empresas (id e nome), pede o id (padrão 1), o novo nome (2 a 100 caracteres) e
+mostra onde o nome aparece antes de confirmar (`s/N`, padrão não). Sem confirmação, nada é
+gravado. O id, os usuários, os planos e os dados não mudam. O nome aparece na barra do topo
+("Bem vindo a ..."), na lista de empresas do super administrador e nos relatórios do
+dashboard. Id inexistente é recusado. Só interativo.
+
+### Instalação legada (volume `pratichat_postgres-data` já existe)
+
+Se o volume do banco embutido já existe e `backend/.env` não tem as credenciais, o setup
+pergunta `(a) manter valores legados [padrão]  (b) rotacionar agora`. Enter escolhe (a): mantém
+os valores públicos do compose antigo e grava `LEGACY_SECRETS_ACCEPTED=true` em
+`backend/.env`. Rotacionar (b) não altera o banco com volume existente. Se o Docker estiver
+parado ou inacessível, o setup para com erro explícito: nunca decide sobre segredos sem
+consultar o Docker.
+
+### Duplo clique (Windows)
+
+Se você abrir o `setup.cmd` com duplo clique, a janela fica aberta no fim, com o código
+de saída. A detecção usa o padrão exato do Explorer no `CMDCMDLINE` (`/c ""<caminho>" "`).
+Em terminal (`cmd /c`, `.\setup.cmd`), não pausa. Variáveis:
+
+- `SETUP_NO_PAUSE=1`: desliga a pausa no duplo clique.
+- `SETUP_PAUSE=1`: força a pausa mesmo fora do duplo clique.
+- `--non-interactive`: nunca pausa.
+
+Os argumentos são validados numa whitelist antes de qualquer execução; opção desconhecida
+sai com código 2 e o argumento não é exibido.
+
+### Entrada de senha sem mascaramento
+
+No modo container (sem Node 18+ no host), o wrapper roda o setup com `docker run -i`, sem
+`-t`: a senha digitada fica visível na tela. O setup avisa antes do primeiro prompt de senha.
+Para não expor a senha, instale o Node 18+ no host (o setup então mascara a digitação), ou
+use as variáveis de ambiente `SETUP_ADMIN_*` com `--non-interactive`.
 
 ### Limitações
 
