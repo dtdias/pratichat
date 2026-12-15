@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, useContext } from "react";
 
 import { useHistory } from "react-router-dom";
-import { format } from "date-fns";
 import { SocketContext } from "../../context/Socket/SocketContext";
 
 import useSound from "use-sound";
@@ -20,89 +19,64 @@ import useTickets from "../../hooks/useTickets";
 import alertSound from "../../assets/sound.mp3";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { i18n } from "../../translate/i18n";
-import toastError from "../../errors/toastError";
+import { toast } from "react-toastify";
 
 const useStyles = makeStyles(theme => ({
 	tabContainer: {
 		overflowY: "auto",
-		maxHeight: 350,
+		maxHeight: 420,
 		...theme.scrollbarStyles,
 	},
 	popoverPaper: {
-		width: "100%",
-		maxWidth: 350,
+		width: 440,
+		maxWidth: "calc(100vw - 24px)",
 		marginLeft: theme.spacing(2),
 		marginRight: theme.spacing(1),
 		[theme.breakpoints.down("sm")]: {
-			maxWidth: 270,
+			width: 320,
+			maxWidth: "calc(100vw - 16px)",
 		},
+	},
+	toast: {
+		width: "420px !important",
+		maxWidth: "calc(100vw - 24px) !important",
+		padding: "0 !important",
+	},
+	toastBody: {
+		width: "100%",
+		padding: "0 !important",
+		margin: "0 !important",
 	},
 	noShadow: {
 		boxShadow: "none !important",
 	},
 }));
 
-const NotificationsPopOver = (volume) => {
+const NotificationsPopOver = ({ volume }) => {
 	const classes = useStyles();
 
 	const history = useHistory();
 	const { user } = useContext(AuthContext);
 	const ticketIdUrl = +history.location.pathname.split("/")[2];
 	const ticketIdRef = useRef(ticketIdUrl);
-	const anchorEl = useRef();
-	const [isOpen, setIsOpen] = useState(false);
+	const [anchorEl, setAnchorEl] = useState(null);
 	const [notifications, setNotifications] = useState([]);
 
-	const [showPendingTickets, setShowPendingTickets] = useState(false);
+  const { tickets } = useTickets({ withUnreadMessages: "true" });
 
-	const [, setDesktopNotifications] = useState([]);
-
-	const { tickets } = useTickets({ withUnreadMessages: "true" });
-
-	const [play] = useSound(alertSound, volume);
-	const soundAlertRef = useRef();
+  const [play] = useSound(alertSound, { volume });
+  const soundAlertRef = useRef();
 
 	const historyRef = useRef(history);
 
   const socketManager = useContext(SocketContext);
 
 	useEffect(() => {
-		const fetchSettings = async () => {
-			try {
-
-				if (user.allTicket === "enable") {
-					setShowPendingTickets(true);
-				}
-			} catch (err) {
-			  	toastError(err);
-			}
-		}
-	  
-		fetchSettings();
-	}, []);
-
-	useEffect(() => {
 		soundAlertRef.current = play;
-
-		if (!("Notification" in window)) {
-			console.log("This browser doesn't support notifications");
-		} else {
-			Notification.requestPermission();
-		}
 	}, [play]);
 
 	useEffect(() => {
-		const processNotifications = () => {
-			if (showPendingTickets) {
-				setNotifications(tickets);
-			} else {
-				const newNotifications = tickets.filter(ticket => ticket.status !== "pending");
-
-				setNotifications(newNotifications);
-			}
-		}
-
-		processNotifications();
+		setNotifications(tickets);
 	}, [tickets]);
 
 	useEffect(() => {
@@ -116,44 +90,23 @@ const NotificationsPopOver = (volume) => {
 
 		socket.on(`company-${user.companyId}-ticket`, data => {
 			if (data.action === "updateUnread" || data.action === "delete") {
+				toast.dismiss(String(data.ticketId));
 				setNotifications(prevState => {
-					const ticketIndex = prevState.findIndex(t => t.id === data.ticketId);
-					if (ticketIndex !== -1) {
-						prevState.splice(ticketIndex, 1);
-						return [...prevState];
-					}
-					return prevState;
-				});
-
-				setDesktopNotifications(prevState => {
-					const notfiticationIndex = prevState.findIndex(
-						n => n.tag === String(data.ticketId)
-					);
-					if (notfiticationIndex !== -1) {
-						prevState[notfiticationIndex].close();
-						prevState.splice(notfiticationIndex, 1);
-						return [...prevState];
-					}
-					return prevState;
+					return prevState.filter(ticket => ticket.id !== data.ticketId);
 				});
 			}
 		});
 
 		socket.on(`company-${user.companyId}-appMessage`, data => {
 			if (
-				data.action === "create" && !data.message.fromMe && 
-				(data.ticket.status !== "pending" ) &&
-				(!data.message.read || data.ticket.status === "pending") &&
-				(data.ticket.userId === user?.id || !data.ticket.userId) &&
-				(user?.queues?.some(queue => (queue.id === data.ticket.queueId)) || !data.ticket.queueId)
+				data.action === "create" && !data.message.fromMe &&
+				!data.message.read &&
+				(user?.profile === "admin" || data.ticket.userId === user?.id || !data.ticket.userId) &&
+				(user?.profile === "admin" || user?.queues?.some(queue => queue.id === data.ticket.queueId) || !data.ticket.queueId)
 			) {
 				setNotifications(prevState => {
-					const ticketIndex = prevState.findIndex(t => t.id === data.ticket.id);
-					if (ticketIndex !== -1) {
-						prevState[ticketIndex] = data.ticket;
-						return [...prevState];
-					}
-					return [data.ticket, ...prevState];
+					const withoutTicket = prevState.filter(ticket => ticket.id !== data.ticket.id);
+					return [data.ticket, ...withoutTicket];
 				});
 
 				const shouldNotNotificate =
@@ -171,50 +124,34 @@ const NotificationsPopOver = (volume) => {
 		return () => {
 			socket.disconnect();
 		};
-	}, [user, showPendingTickets, socketManager]);
+	}, [user, socketManager]);
 
 	const handleNotifications = data => {
-		const { message, contact, ticket } = data;
+		const { ticket } = data;
 
-		const options = {
-			body: `${message.body} - ${format(new Date(), "HH:mm")}`,
-			icon: contact.urlPicture,
-			tag: ticket.id,
-			renotify: true,
-		};
-
-		const notification = new Notification(
-			`${i18n.t("tickets.notification.message")} ${contact.name}`,
-			options
-		);
-
-		notification.onclick = e => {
-			e.preventDefault();
-			window.focus();
-			historyRef.current.push(`/tickets/${ticket.uuid}`);
-			// handleChangeTab(null, ticket.isGroup? "group" : "open");
-		};
-
-		setDesktopNotifications(prevState => {
-			const notfiticationIndex = prevState.findIndex(
-				n => n.tag === notification.tag
-			);
-			if (notfiticationIndex !== -1) {
-				prevState[notfiticationIndex] = notification;
-				return [...prevState];
+		toast.info(
+			<TicketListItem ticket={ticket} compact />,
+			{
+				toastId: String(ticket.id),
+				position: "bottom-right",
+				className: classes.toast,
+				bodyClassName: classes.toastBody,
+				onClick: () => {
+					window.focus();
+					historyRef.current.push(`/tickets/${ticket.uuid}`);
+				}
 			}
-			return [notification, ...prevState];
-		});
+		);
 
 		soundAlertRef.current();
 	};
 
-	const handleClick = () => {
-		setIsOpen(prevState => !prevState);
+	const handleClick = event => {
+		setAnchorEl(prevState => prevState ? null : event.currentTarget);
 	};
 
 	const handleClickAway = () => {
-		setIsOpen(false);
+		setAnchorEl(null);
 	};
 
 	const NotificationTicket = ({ children }) => {
@@ -226,7 +163,6 @@ const NotificationsPopOver = (volume) => {
 			<AccessibleIconButton
 				label="Abrir notificações"
 				onClick={handleClick}
-				ref={anchorEl}
 				aria-label="Open Notifications"
 				color="inherit"
 				style={{color:"white"}}
@@ -237,8 +173,8 @@ const NotificationsPopOver = (volume) => {
 			</AccessibleIconButton>
 			<Popover
 				disableScrollLock
-				open={isOpen}
-				anchorEl={anchorEl.current}
+				open={Boolean(anchorEl)}
+				anchorEl={anchorEl}
 				anchorOrigin={{
 					vertical: "bottom",
 					horizontal: "right",

@@ -144,6 +144,25 @@ const useStyles = makeStyles((theme) => ({
     zIndex: 1,
   },
 
+  compactTicket: {
+    paddingTop: "4px !important",
+    paddingBottom: "4px !important",
+  },
+
+  compactButton: {
+    minHeight: "24px !important",
+    height: 24,
+    padding: "0 5px",
+    fontSize: 10,
+    lineHeight: "24px",
+    whiteSpace: "nowrap",
+  },
+
+  compactActions: {
+    gap: 2,
+    marginLeft: 4,
+  },
+
   acceptButtonPending: {
     backgroundColor: "#087443",
   },
@@ -203,7 +222,7 @@ const useStyles = makeStyles((theme) => ({
   }
 }));
   {/*PLW DESIGN INSERIDO O dentro do const handleChangeTab*/}
-  const TicketListItemCustom = ({ ticket }) => {
+const TicketListItemCustom = ({ ticket, compact = false }) => {
   const classes = useStyles();
   const history = useHistory();
   const [loading, setLoading] = useState(false);
@@ -395,6 +414,7 @@ const useStyles = makeStyles((theme) => ({
         selected={ticketId && +ticketId === ticket.id}
         className={clsx(classes.ticket, {
           [classes.pendingTicket]: ticket.status === "pending",
+          [classes.compactTicket]: compact,
         })}
       >
         <Tooltip arrow placement="right" title={ticket.queue?.name?.toUpperCase() || "SEM FILA"} >
@@ -517,11 +537,15 @@ const useStyles = makeStyles((theme) => ({
           )}
 
         </ListItemSecondaryAction>
-        <Box className={classes.ticketActions}>
+        <Box className={clsx(classes.ticketActions, {
+          [classes.compactActions]: compact,
+        })}>
           {ticket.status === "pending" && (
             <ButtonWithSpinner
               variant="contained"
-              className={clsx(classes.acceptButton, classes.acceptButtonPending)}
+              className={clsx(classes.acceptButton, classes.acceptButtonPending, {
+                [classes.compactButton]: compact,
+              })}
               size="small"
               spinnerSize={16}
               loading={loading}
@@ -534,7 +558,9 @@ const useStyles = makeStyles((theme) => ({
           {(ticket.status !== "closed") && (
             <ButtonWithSpinner
               variant="contained"
-              className={clsx(classes.acceptButton, classes.closeButton)}
+              className={clsx(classes.acceptButton, classes.closeButton, {
+                [classes.compactButton]: compact,
+              })}
               size="small"
               spinnerSize={16}
               loading={loading}
@@ -547,7 +573,9 @@ const useStyles = makeStyles((theme) => ({
           {(ticket.status === "closed") && (
             <ButtonWithSpinner
               variant="contained"
-              className={clsx(classes.acceptButton, classes.closeButton)}
+              className={clsx(classes.acceptButton, classes.closeButton, {
+                [classes.compactButton]: compact,
+              })}
               size="small"
               spinnerSize={16}
               loading={loading}
@@ -558,9 +586,10 @@ const useStyles = makeStyles((theme) => ({
 
           )}
           {ticket.status === "pending" && (
-            <AccessibleIconButton
-              label="Mais opções do ticket"
-              onClick={event => {
+              <AccessibleIconButton
+                label="Mais opções do ticket"
+                style={compact ? { minWidth: 28, minHeight: 28, padding: 2 } : undefined}
+                onClick={event => {
                 event.stopPropagation();
                 setPendingMenuAnchor(event.currentTarget);
               }}

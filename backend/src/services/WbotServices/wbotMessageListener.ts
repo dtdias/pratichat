@@ -818,7 +818,6 @@ const verifyMediaMessage = async (
   ticket: Ticket,
   contact: Contact
 ): Promise<Message> => {
-  const io = getIO();
   const quotedMsg = await verifyQuotedMessage(msg);
   const media = await downloadMedia(msg);
 
@@ -870,34 +869,6 @@ const verifyMediaMessage = async (
     companyId: ticket.companyId,
   });
 
-  if (!msg.key.fromMe && ticket.status === "closed") {
-    await ticket.update({ status: "pending" });
-    await ticket.reload({
-      include: [
-        { model: Queue, as: "queue" },
-        { model: User, as: "user" },
-        { model: Contact, as: "contact" },
-      ],
-    });
-
-    io.to(`company-${ticket.companyId}-closed`)
-      .to(`queue-${ticket.queueId}-closed`)
-      .emit(`company-${ticket.companyId}-ticket`, {
-        action: "delete",
-        ticket,
-        ticketId: ticket.id,
-      });
-
-    io.to(`company-${ticket.companyId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
-      .to(ticket.id.toString())
-      .emit(`company-${ticket.companyId}-ticket`, {
-        action: "update",
-        ticket,
-        ticketId: ticket.id,
-      });
-  }
-
   return newMessage;
 };
 
@@ -906,7 +877,6 @@ export const verifyMessage = async (
   ticket: Ticket,
   contact: Contact
 ) => {
-  const io = getIO();
   const quotedMsg = await verifyQuotedMessage(msg);
   const body = getBodyMessage(msg);
   const isEdited = getTypeMessage(msg) == 'editedMessage';
@@ -933,32 +903,6 @@ export const verifyMessage = async (
 
   await CreateMessageService({ messageData, companyId: ticket.companyId });
 
-  if (!msg.key.fromMe && ticket.status === "closed") {
-    await ticket.update({ status: "pending" });
-    await ticket.reload({
-      include: [
-        { model: Queue, as: "queue" },
-        { model: User, as: "user" },
-        { model: Contact, as: "contact" }
-      ]
-    });
-
-    io.to(`company-${ticket.companyId}-closed`)
-      .to(`queue-${ticket.queueId}-closed`)
-      .emit(`company-${ticket.companyId}-ticket`, {
-        action: "delete",
-        ticket,
-        ticketId: ticket.id
-      });
-
-    io.to(`company-${ticket.companyId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
-      .emit(`company-${ticket.companyId}-ticket`, {
-        action: "update",
-        ticket,
-        ticketId: ticket.id
-      });
-  }
 };
 
 const isValidMsg = (msg: proto.IWebMessageInfo): boolean => {
@@ -1766,7 +1710,14 @@ const handleMessage = async (
       return;
     }
 
-    const ticket = await FindOrCreateTicketService(contact, wbot.id!, unreadMessages, companyId, groupContact);
+    const ticket = await FindOrCreateTicketService(
+      contact,
+      wbot.id!,
+      unreadMessages,
+      companyId,
+      groupContact,
+      !msg.key.fromMe
+    );
 
 
 

@@ -6,6 +6,7 @@ import ShowTicketService from "./ShowTicketService";
 import FindOrCreateATicketTrakingService from "./FindOrCreateATicketTrakingService";
 import Setting from "../../models/Setting";
 import Whatsapp from "../../models/Whatsapp";
+import { getIO } from "../../libs/socket";
 
 interface TicketData {
   status?: string;
@@ -18,8 +19,12 @@ const FindOrCreateTicketService = async (
   whatsappId: number,
   unreadMessages: number,
   companyId: number,
-  groupContact?: Contact
+  groupContact?: Contact,
+  reopenClosedTicket = false
 ): Promise<Ticket> => {
+  let reopenedTicket = false;
+  let previousQueueId: number | null = null;
+
   let ticket = await Ticket.findOne({
     where: {
       status: {
@@ -37,7 +42,14 @@ const FindOrCreateTicketService = async (
   }
   
   if (ticket?.status === "closed") {
-    await ticket.update({ queueId: null, userId: null });
+    previousQueueId = ticket.queueId;
+
+    if (reopenClosedTicket) {
+      reopenedTicket = true;
+      await ticket.update({ status: "pending", queueId: null, userId: null });
+    } else {
+      await ticket.update({ queueId: null, userId: null });
+    }
   }
 
   if (!ticket && groupContact) {
@@ -121,6 +133,27 @@ const FindOrCreateTicketService = async (
   }
 
   ticket = await ShowTicketService(ticket.id, companyId);
+
+  if (reopenedTicket) {
+    const io = getIO();
+
+    io.to(`company-${companyId}-closed`)
+      .to(`queue-${previousQueueId}-closed`)
+      .emit(`company-${companyId}-ticket`, {
+        action: "delete",
+        ticket,
+        ticketId: ticket.id
+      });
+
+    io.to(`company-${companyId}-pending`)
+      .to(`queue-${ticket.queueId}-pending`)
+      .to(ticket.id.toString())
+      .emit(`company-${companyId}-ticket`, {
+        action: "update",
+        ticket,
+        ticketId: ticket.id
+      });
+  }
 
   return ticket;
 };
