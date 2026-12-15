@@ -1,11 +1,9 @@
 <div align="center">
 
-# PratiChat
-
-### Central de atendimento para operações de WhatsApp
-
-Gerencie conversas, tickets, filas, contatos e automações em uma única
-plataforma, com comunicação em tempo real e arquitetura pronta para Docker.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner.svg" alt="PratiChat: central de atendimento para operações de WhatsApp" width="100%">
+</picture>
 
 <p>
   <a href="https://github.com/dtdias/pratichat"><img src="https://img.shields.io/badge/status-em%20desenvolvimento-6d28d9?style=flat-square" alt="Status: em desenvolvimento"></a>
@@ -14,113 +12,228 @@ plataforma, com comunicação em tempo real e arquitetura pronta para Docker.
   <img src="https://img.shields.io/badge/React-18-61dafb?style=flat-square&logo=react&logoColor=111827" alt="React 18">
   <img src="https://img.shields.io/badge/PostgreSQL-14-4169e1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 14">
   <img src="https://img.shields.io/badge/Redis-7-dc382d?style=flat-square&logo=redis&logoColor=white" alt="Redis 7">
+  <img src="https://img.shields.io/badge/licen%C3%A7a-MIT%20(backend)-blue?style=flat-square" alt="Licença MIT (backend)">
 </p>
 
 <p>
   <a href="#início-rápido">Início rápido</a> ·
   <a href="#recursos">Recursos</a> ·
   <a href="#arquitetura">Arquitetura</a> ·
-  <a href="#desenvolvimento">Desenvolvimento</a>
+  <a href="#variáveis-de-ambiente">Variáveis</a> ·
+  <a href="#operação">Operação</a> ·
+  <a href="#desenvolvimento-sem-docker">Desenvolvimento</a> ·
+  <a href="#testes">Testes</a> ·
+  <a href="#solução-de-problemas">Problemas</a>
 </p>
 
 </div>
 
 ## Visão geral
 
-PratiChat é uma plataforma web para centralizar atendimento, acompanhar
-conversas e organizar operações de suporte. O frontend React consome uma API
-Express/TypeScript e recebe atualizações em tempo real via Socket.IO. PostgreSQL
-mantém os dados transacionais e Redis sustenta cache e filas de processamento.
+O PratiChat centraliza o atendimento de WhatsApp em uma plataforma web: conversas, tickets,
+filas, contatos, campanhas e automações, com atualizações em tempo real.
+
+O frontend React (Vite) consome uma API Express/TypeScript. O backend recebe os eventos das
+sessões WhatsApp (via WAHA, com Baileys legado) e os publica por Socket.IO. PostgreSQL guarda os
+dados e Redis sustenta o cache e as filas (Bull).
+
+Para rodar, a forma recomendada é o **setup** da raiz do projeto, que configura tudo e sobe os
+containers com Docker Compose. Veja [Início rápido](#início-rápido).
 
 ## Recursos
 
-- Atendimento de conversas do WhatsApp em equipe.
-- Tickets com status, transferência, avaliação e histórico.
-- Filas, usuários, permissões, empresas e planos.
-- Contatos, tags, notas, mensagens rápidas e arquivos.
-- Campanhas, listas de contatos e agendamentos.
+- Atendimento de conversas do WhatsApp em equipe, com tickets (status, transferência,
+  avaliação e notas).
+- Filas, usuários, perfis, empresas e planos.
+- Contatos, listas de contatos, tags, mensagens rápidas e arquivos.
+- Campanhas com agendamento e agendamentos de mensagens.
 - Dashboard operacional e chat interno.
-- Prompts e integrações com Typebot, N8N, Dialogflow e OpenAI.
-- Notificações e eventos em tempo real com Socket.IO.
-- Interface Pratichat responsiva, com tema claro/escuro e controles acessíveis.
-- Integrações de e-mail, pagamentos e assinaturas.
-- Persistência de sessões e dados em PostgreSQL.
-- Filas e processamento assíncrono com Redis/Bull.
+- Integrações de automação: Typebot e N8N (ou webhook), e OpenAI no fluxo de mensagens.
+- Recuperação de senha por e-mail (SMTP, opcional), cobranças Pix e assinaturas via Gerencianet
+  (opcional).
+- Eventos em tempo real com Socket.IO.
+- Tema claro e escuro, com controles de ícone acessíveis (nome e tooltip).
 
 ## Arquitetura
 
 ```mermaid
 flowchart LR
-    U["Navegador"] --> F["Frontend<br/>React + Material UI"]
+    U["Navegador"] --> F["Frontend<br/>React + Vite (nginx na imagem)"]
     F -->|REST + Socket.IO| B["Backend<br/>Express + TypeScript"]
-    B --> DB[(PostgreSQL)]
-    B --> R[(Redis + Bull)]
-    B --> W["WhatsApp Gateway<br/>WAHA GOWS / Baileys"]
-    B --> X["Integrações<br/>Typebot · N8N · OpenAI · SMTP"]
+    B --> DB[(PostgreSQL 14)]
+    B --> R[(Redis 7 + Bull)]
+    B --> W["WhatsApp<br/>WAHA GOWS / Baileys legado"]
+    B --> X["Integrações<br/>Typebot · N8N · OpenAI · SMTP · Gerencianet"]
 ```
 
 | Camada | Tecnologia | Função |
 | --- | --- | --- |
-| Interface | React 18, Vite, Material UI, React Query | Aplicação web e experiência de atendimento |
-| API | Node.js, Express, TypeScript | Regras de negócio, autenticação e REST |
+| Interface | React 18, Vite, Material UI, React Query | Aplicação web e tela de atendimento |
+| API | Node.js 20 (imagem), Express, TypeScript | Regras de negócio, autenticação e REST |
 | Tempo real | Socket.IO | Eventos de tickets, mensagens e sessões |
 | Banco | PostgreSQL 14, Sequelize | Dados da aplicação e migrations |
-| Filas | Redis 7, Bull | Cache, limites e processamento assíncrono |
-| Mensageria | WAHA GOWS + Baileys legado | Sessões, webhooks e envio por provider |
-| Deploy local | Docker Compose, Nginx | Execução integrada dos serviços |
+| Filas e cache | Redis 7, Bull, ioredis | Filas assíncronas e cache |
+| WhatsApp | WAHA (engine GOWS) e Baileys (legado) | Sessões, webhooks e envio de mensagens |
+| Deploy local | Docker Compose v2, nginx | Execução integrada dos serviços |
+
+Observação: a interface usa Material UI v4 (`@material-ui/core`) e v5 (`@mui/material`) no mesmo projeto.
 
 ## Início rápido
 
 ### Pré-requisitos
 
-- Docker Desktop (Windows/macOS) ou Docker Engine com Compose v2 >= 2.20 (Linux).
-- Git.
-- Pelo menos 4 GB de memória disponíveis para o build do frontend.
-- Node 18+ no host é opcional. Sem ele, o setup roda num container `node:20-alpine`
-  (exige Docker).
+| Item | Windows | Linux |
+| --- | --- | --- |
+| Docker | Docker Desktop **em execução** (engine "Running") | Docker Engine com plugin Compose v2 >= 2.20 |
+| Permissão | Usuário comum | Usuário no grupo `docker` (o setup não usa `sudo`) |
+| Git | Git para Windows | Git |
+| Node | Opcional (>= 18). Sem Node, o setup roda num container `node:20-alpine` | Opcional (>= 18), pelo mesmo motivo |
+| Memória | Sem mínimo medido pelo projeto. A primeira subida (build do frontend e migrations) é a mais pesada | Idem |
 
-### Configurar e subir (recomendado)
+Portas usadas no host: **8081** (backend) e **3001** (frontend). Postgres, Redis e WAHA não
+publicam porta: ficam só na rede do Compose.
 
-Na raiz do projeto:
+### Windows
 
-```powershell
-.\setup.cmd            # Windows
-```
+1. Abra o Docker Desktop e espere o engine ficar "Running".
+2. Clone o repositório e entre na pasta.
+3. No **PowerShell** ou no **cmd**, na raiz do projeto:
 
-```bash
-./setup.sh             # Linux/macOS
-```
+   ```powershell
+   .\setup.cmd
+   ```
 
-O setup:
+4. Responda às perguntas. Ao final, acesse http://localhost:3001.
 
-1. Verifica Docker, Compose v2, o daemon e as portas 8081 (backend) e 3001 (frontend).
-   Porta ocupada pelo próprio projeto é aceita.
-2. Pergunta só o que falta: URLs públicas, banco embutido ou externo, horas para
-   fechamento automático de tickets e, se quiser, SMTP e Gerencianet (s/N).
-3. Gera segredos fortes (JWT, Redis, WAHA, senha do banco embutido). Nada é
-   reaproveitado dos valores públicos antigos.
-4. Grava `backend/.env`, `frontend/.env` e `.env` (raiz, só portas e perfil do
-   Compose). Antes de sobrescrever, cria `<arquivo>.bak-<data>`. No Linux, 600.
-5. Sobe os containers com `docker compose up --build -d`, espera o backend responder
-   e roda o seed somente se o banco estiver vazio (nunca em banco com dados).
+Duplo clique em `setup.cmd` também funciona: a janela fica aberta no fim, mostrando o código
+de saída. Não rode o `.cmd` no Git Bash: use `./setup.sh` lá.
 
-Se os `.env` já existirem completos, o setup mostra `configuração existente, pulando`
-e oferece: manter e subir, editar ou sair.
+### Linux
 
-Sem o setup, `docker compose up` não funciona: o Compose depende do `.env` da raiz.
+1. Confirme que o Docker responde (`docker info`) e que seu usuário está no grupo `docker`.
+2. Clone o repositório e entre na pasta.
+3. Na raiz do projeto:
+
+   ```bash
+   ./setup.sh
+   ```
+
+   O `setup.sh` já tem permissão de execução no Git (`100755`). Se ela tiver sido perdida,
+   rode `chmod +x setup.sh`. Não use `sudo`.
+
+4. Responda às perguntas. Ao final, acesse http://localhost:3001.
+
+### O que o setup faz, em ordem
+
+1. **Pré-requisitos**: confere Docker, plugin Compose (>= 2.20), o daemon e as portas 8081 e
+   3001 (se a porta estiver ocupada pelo próprio projeto, é aceita).
+2. **Configuração**: pergunta só o que falta: URLs públicas, banco embutido ou externo e, se
+   quiser, SMTP e Gerencianet (s/N). O prazo de encerramento automático de tickets
+   (`VITE_HOURS_CLOSE_TICKETS_AUTO`, 24 horas) é fixo: não é perguntado.
+3. **Segredos**: gera JWT, Redis, WAHA e a senha do banco embutido. Nenhum valor público do
+   compose antigo é reaproveitado sem sua escolha (ver [Instalação anterior](#instalação-anterior-e-segredos-públicos)).
+4. **Arquivos**: grava `backend/.env`, `frontend/.env` e `.env` (raiz, derivado, com permissão
+   600 no Linux). Antes de sobrescrever um arquivo, cria `<arquivo>.bak-<data>`.
+5. **Banco**: em banco embutido, sobe o Postgres. Em banco externo, testa alcance e login e pede
+   confirmação antes das migrations.
+6. **Containers**: `docker compose up --build -d`, espera o backend responder (até 420 s, porque
+   a primeira subida roda as migrations) e depois roda o seed **só se o banco estiver vazio**.
+7. **Administrador e empresa** (banco novo): pergunta o nome da empresa (padrão `Empresa 1`) e se
+   deve criar o administrador inicial agora. Veja [Administrador e empresa](#administrador-e-empresa).
+
+Se os `.env` já existem completos, o setup mostra `configuração existente, pulando` e oferece:
+manter e subir (padrão), editar variáveis, sair ou criar administrador (opção 4) e renomear
+empresa (opção 5).
+
+Sem o setup, `docker compose up` não funciona: o Compose exige o `.env` da raiz.
 
 ### Flags
+
+Saída real de `node setup.js --help`:
+
+```text
+Uso: ./setup.sh | setup.cmd | node setup.js [opções]
+
+Configura e sobe o PratiChat com Docker Compose.
+
+Opções:
+  --edit             altera variáveis já configuradas (aviso de impacto antes de cada uma)
+  --non-interactive  não pergunta: usa padrões e gera segredos; falha se faltar obrigatória sem padrão.
+                     Valores podem vir de variáveis de ambiente com o mesmo nome (ex.: DB_HOST=...).
+                     Em instalação legada/segredos públicos, mantém os valores legados (com aviso).
+  --skip-up          só grava os .env; não sobe containers nem roda seed
+  --create-admin     cria um administrador adicional numa instalação existente (pergunta nome, e-mail,
+                     senha oculta e empresa). Não interativo: SETUP_ADMIN_EMAIL, SETUP_ADMIN_PASSWORD,
+                     SETUP_ADMIN_NAME, SETUP_COMPANY_ID, SETUP_ADMIN_SUPER=true|false.
+  Não interativo (banco novo): SETUP_ADMIN_EMAIL + SETUP_ADMIN_PASSWORD criam o admin; sem elas,
+                     usa admin@admin.com / 123456 (senha pública, com aviso). SETUP_COMPANY_NAME e
+                     SETUP_ADMIN_NAME são opcionais.
+  --rename-company   renomeia uma empresa existente (lista, pede o id e o novo nome, confirma). Só interativo.
+  --help             mostra esta ajuda
+
+Arquivos: backend/.env (fonte), frontend/.env e .env (raiz: derivado, 600, com as credenciais
+que o compose injeta em postgres/redis/waha). Antes de sobrescrever um .env é criado <arquivo>.bak-<data>.
+```
 
 | Flag | Efeito |
 | --- | --- |
 | `--edit` | Altera variáveis já configuradas, com aviso de impacto e confirmação antes de cada uma |
-| `--non-interactive` | Não pergunta: usa padrões e gera segredos. Falha se faltar obrigatória sem padrão. Valores podem vir de variáveis de ambiente com o mesmo nome (ex.: `DB_HOST=...`). Banco externo exige modo interativo |
+| `--non-interactive` | Não pergunta: usa padrões e gera segredos. Falha se faltar obrigatória sem padrão. Banco externo exige modo interativo |
 | `--skip-up` | Só grava os `.env`; não sobe containers nem roda seed |
-| `--create-admin` | Cria um administrador adicional numa instalação existente (ver "Usuário administrador") |
-| `--rename-company` | Renomeia uma empresa existente, pelo id, com confirmação (ver "Renomear empresa") |
-| `--help` | Mostra a ajuda |
+| `--create-admin` | Cria um administrador adicional numa instalação existente |
+| `--rename-company` | Renomeia uma empresa existente, pelo id, com confirmação |
+| `--help` | Mostra esta ajuda |
 
-Exemplo: `./setup.sh --non-interactive --skip-up`.
+O wrapper aceita só essas opções. Argumento desconhecido sai com código 2 e não é exibido.
+
+Exemplo: `./setup.sh --non-interactive --skip-up` (Linux) ou `.\setup.cmd --skip-up` (Windows).
+
+### Exemplos sem terminal (`--non-interactive`)
+
+Sem terminal interativo, o setup lê variáveis de ambiente com os mesmos nomes. A senha do
+administrador não entra na linha de comando nem em arquivo.
+
+PowerShell:
+
+```powershell
+$env:SETUP_COMPANY_NAME = "Minha Empresa"
+$env:SETUP_ADMIN_NAME = "Maria Souza"
+$env:SETUP_ADMIN_EMAIL = "maria@minhaempresa.com.br"
+$sec = Read-Host "Senha do administrador" -AsSecureString
+$env:SETUP_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $sec).Password
+Remove-Variable sec
+.\setup.cmd --non-interactive
+Remove-Item Env:SETUP_ADMIN_PASSWORD
+```
+
+Bash:
+
+```bash
+export SETUP_COMPANY_NAME="Minha Empresa"
+export SETUP_ADMIN_NAME="Maria Souza"
+export SETUP_ADMIN_EMAIL="maria@minhaempresa.com.br"
+read -rs -p "Senha do administrador: " SETUP_ADMIN_PASSWORD; echo
+export SETUP_ADMIN_PASSWORD
+./setup.sh --non-interactive
+unset SETUP_ADMIN_PASSWORD
+```
+
+Sem `SETUP_ADMIN_EMAIL` e `SETUP_ADMIN_PASSWORD`, o setup cria `admin@admin.com` com senha
+`123456` e avisa que a senha é pública. Não existe geração aleatória de senha.
+
+### Instalação existente
+
+Quando já existem `.env` e volumes, o setup verifica o que mudou. Em instalação com volume
+embutido do compose antigo, a decisão sobre segredos públicos é (a) ou (b):
+
+- **(a) manter** (recomendado e padrão com volume legado): mantém os valores atuais e grava
+  `LEGACY_SECRETS_ACCEPTED=true` em `backend/.env`. Os segredos continuam públicos: rotacione
+  depois com `--edit`, com calma.
+- **(b) rotacionar** (pede confirmação): gera segredos novos. Efeitos: JWT novo (todos deslogam);
+  Redis novo (backend e Redis reiniciam); WAHA novo (conexões existentes passam a dar 401 até
+  serem excluídas e recriadas). O banco com volume existente não é rotacionado.
+
+**Antes de rotacionar ou de qualquer mudança de banco**, faça backup (veja [Backup e restore](#backup-e-restore)).
 
 ### Modo edição
 
@@ -128,325 +241,421 @@ Exemplo: `./setup.sh --non-interactive --skip-up`.
 .\setup.cmd --edit
 ```
 
-Lista as variáveis (segredos mascarados) e pede os números a alterar. Antes de
-cada alteração com impacto, mostra um aviso e pede confirmação (s/N). Depois
-grava com backup e oferece `docker compose up -d --build`. Principais impactos:
+Lista as variáveis (segredos mascarados) e pede os números a alterar. Antes de cada alteração
+com impacto, mostra um aviso e pede confirmação (s/N). Depois grava com backup e oferece
+`docker compose up -d --build`. Principais impactos:
 
-- **DB_USER / DB_PASS / DB_NAME**: com volume `postgres-data` existente, mudar aqui
-  faz o backend perder o acesso ao banco. Para mudar de verdade, altere dentro do
-  Postgres (`ALTER ROLE`/`ALTER DATABASE`) ou recrie o volume (apaga os dados).
-- **JWT_SECRET / JWT_REFRESH_SECRET**: todos os usuários são deslogados.
-- **REDIS_PASSWORD**: backend e Redis reiniciam juntos; se o volume for recriado,
-  jobs de fila podem ser perdidos.
-- **WAHA_API_KEY**: backend e WAHA reiniciam juntos.
-- **WAHA_WEBHOOK_SECRET**: conexões WhatsApp já existentes mantêm o segredo antigo no
-  WAHA. Os webhooks passam a ser rejeitados (401) até excluir e recriar a conexão.
-- **DB_MODE**: os dados não são migrados entre o banco embutido e o externo. O volume
-  embutido é mantido, mas o sistema passa a usar o outro banco.
-- **FRONTEND_URL**: CORS e Socket.IO; se errada, o frontend fica bloqueado.
-- **BACKEND_URL**: base dos links de mídia, inclusive os já salvos.
-- **VITE_***, portas: exigem rebuild/recriação do frontend.
+| Variável | Impacto |
+| --- | --- |
+| `DB_USER`, `DB_PASS`, `DB_NAME` | Com volume `postgres-data` existente, mudar aqui faz o backend perder o acesso. Mude dentro do Postgres (`ALTER ROLE`, `ALTER DATABASE`) ou recrie o volume (apaga os dados) |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | Todos os usuários são deslogados |
+| `REDIS_PASSWORD` | Backend e Redis reiniciam juntos. Se o volume for recriado, jobs de fila podem ser perdidos |
+| `WAHA_API_KEY` | Backend e WAHA reiniciam juntos |
+| `WAHA_WEBHOOK_SECRET` | Conexões WhatsApp existentes mantêm o segredo antigo no WAHA: webhooks são rejeitados (401) até excluir e recriar a conexão |
+| `DB_MODE` | Os dados não migram entre o banco embutido e o externo. O volume embutido fica, mas o sistema passa a usar o outro banco |
+| `FRONTEND_URL` | CORS e Socket.IO: se errada, o frontend fica bloqueado |
+| `BACKEND_URL` | Base dos links de mídia, inclusive os já salvos |
+| `VITE_*`, portas | Exigem rebuild e recriação do frontend |
 
 ### Banco externo
 
-Em `DB_MODE=external`, o PostgreSQL embutido não sobe. Dentro do container,
-`localhost` aponta para o próprio container: para um banco na máquina host use
-`host.docker.internal` (o compose já adiciona esse nome ao backend). O setup testa
-alcance e login, pede confirmação antes das migrations (que alteram o schema) e
-antes do seed. Ao trocar de embutido para externo, o setup para o postgres
-embutido com `docker compose stop postgres`; o volume `postgres-data` é mantido e não
-é apagado. O backend não suporta SSL para o banco hoje.
+Em `DB_MODE=external`, o PostgreSQL embutido não sobe.
+
+- Dentro do container, `localhost` aponta para o próprio container. Para um banco na máquina
+  host, use `host.docker.internal` (o compose já adiciona esse nome ao backend, inclusive no Linux).
+- O setup testa alcance e login e pede confirmação antes das migrations (que alteram o schema)
+  e antes do seed.
+- Ao trocar de embutido para externo, o setup para o postgres embutido com
+  `docker compose stop postgres`. O volume `postgres-data` é mantido e não é apagado.
+- **Não há configuração de SSL para o banco hoje.** Use um banco em rede confiável.
 
 ### Instalação anterior e segredos públicos
 
-O compose antigo usava valores públicos (JWT, Redis `123456`, chaves do WAHA e
-banco `user`/`senha`/`db_name`). Se o setup encontra esses valores, se o volume
-`postgres-data` já existe sem `backend/.env`, ou se há segredos faltando nessa
-instalação, ele mostra o impacto e pergunta:
+O compose antigo usava valores públicos (JWT, Redis `123456`, chaves do WAHA e banco
+`user`/`senha`/`db_name`). Se o setup encontra esses valores, se o volume `postgres-data` já
+existe sem `backend/.env`, ou se há segredos faltando, mostra o impacto e pergunta (a) ou (b),
+como descrito em [Instalação existente](#instalação-existente).
 
-- **(a) manter**: usa os valores legados. Funciona, mas os segredos continuam públicos.
-  É o padrão quando há volume legado do banco embutido (há sessão WhatsApp a preservar).
-  A escolha fica gravada em `backend/.env` como `LEGACY_SECRETS_ACCEPTED=true` (com
-  comentário), e depois disso o setup só mostra um aviso de uma linha com o comando
-  `./setup.sh --edit`.
-- **(b) rotacionar**: gera segredos novos, após confirmação (s/N). É o padrão sem volume
-  legado (ex.: `.env` copiado do exemplo antigo, ou modo externo). Com
-  `--non-interactive` e sem volume, rotaciona automaticamente com aviso. Efeitos:
-  - JWT novo: todos os usuários são deslogados.
-  - Redis novo: backend e Redis reiniciam (jobs de fila podem ser perdidos se o volume for recriado).
-  - WAHA novo: as sessões WhatsApp existentes mantêm o segredo antigo no WAHA; os webhooks
-    dão 401 até excluir e recriar cada conexão no sistema.
-  - Banco: não é rotacionado com volume existente. Troque com `ALTER ROLE` e `./setup.sh --edit`.
+- Com `--non-interactive` e volume legado, o setup mantém (a) com aviso e **não grava** a marca.
+- Com `--non-interactive` sem volume, rotaciona automaticamente (b) com aviso.
+- Se o Docker não responder, o setup para com erro: não decide sobre segredos sem consultar o Docker.
 
-### Acessar
+### Administrador e empresa
 
-| Serviço | URL |
-| --- | --- |
-| Aplicação | [http://localhost:3001](http://localhost:3001) |
-| Backend | [http://localhost:8081](http://localhost:8081) |
-| WAHA | Serviço interno `waha:3000` |
+Em banco novo, o setup pergunta o nome da empresa (padrão `Empresa 1`) e se deve criar o
+administrador inicial agora (padrão Sim): nome, e-mail e senha (oculta, digitada duas vezes,
+mínimo 8 caracteres, nunca `123456`). Se você não criar, vale `admin@admin.com` com senha
+`123456`, com aviso. Essa senha é pública: troque no primeiro acesso.
 
-Login: use o administrador criado no setup (o e-mail informado; a senha digitada não é
-exibida em lugar nenhum). Se você optou pelo padrão, o usuário é `admin@admin.com`
-com senha `123456`: essa senha é pública e precisa ser trocada no primeiro acesso.
-
-### Verificar serviços
-
-```powershell
-docker compose ps
-docker compose logs -f backend
-```
-
-### Usuário administrador
-
-Em banco novo, o setup pergunta primeiro o nome da empresa (padrão `Empresa 1`). Essa
-pergunta vale também se você não criar administrador. Depois pergunta se deve criar
-agora o administrador inicial (padrão Sim). Se sim, pergunta nome, e-mail e senha
-(oculta, digitada duas vezes, mínimo 8 caracteres, nunca `123456`). Se não, cria
-`admin@admin.com` com senha `123456`, com aviso de senha pública.
-
-Sem terminal interativo (`--non-interactive`), o setup lê `SETUP_COMPANY_NAME` (opcional,
-usado mesmo sem administrador) e `SETUP_ADMIN_EMAIL` / `SETUP_ADMIN_PASSWORD` do ambiente
-(opcionais: `SETUP_ADMIN_NAME`). Sem as duas últimas, usa `admin@admin.com` / `123456` com
-aviso. Nenhuma senha é gerada aleatoriamente nem gravada em arquivo.
-
-Para criar outro administrador numa instalação que já tem dados:
+Para outro administrador numa instalação que já tem dados:
 
 ```powershell
 .\setup.cmd --create-admin
 ```
 
-Ele lista as empresas, pergunta nome, e-mail e senha, e pergunta se o novo usuário é
-super administrador. Super acessa todas as empresas e gerencia planos, avisos, ajuda e
-a lista de empresas; admin comum enxerga só a própria empresa. Recusa e-mail que já
-existe, sem alterar nada.
+O comando lista as empresas e pede o **id** da empresa (padrão 1), nome, e-mail e senha, e
+pergunta se o novo usuário é super administrador. Super administrador acessa todas as empresas
+e gerencia planos, avisos, ajuda, a lista de empresas, criar e apagar empresas. Admin comum vê
+só a própria empresa. E-mail já existente é recusado, sem alterar nada.
 
-Seed manual (banco novo apenas). Passe as variáveis por nome, para o valor não entrar
-na linha de comando:
+Para renomear uma empresa:
+
+```powershell
+.\setup.cmd --rename-company
+```
+
+Lista as empresas, pede o id (padrão 1) e o novo nome (2 a 100 caracteres), mostra onde o nome
+aparece e confirma (`s/N`, padrão não). O nome aparece na barra do topo ("Bem vindo a ..."),
+na lista de empresas do super administrador e nos relatórios do dashboard. O id, os usuários,
+os planos e os dados não mudam. Id inexistente é recusado.
+
+Seed manual (só banco novo). Passe as variáveis por nome, para o valor não entrar na linha de comando:
 
 ```powershell
 $env:SEED_ADMIN_EMAIL = "voce@empresa.com"; $env:SEED_ADMIN_PASSWORD = "uma-senha-forte"
 docker compose exec -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD backend npm run db:seed
 ```
 
-Sem as variáveis, o seed cria `admin@admin.com` / `123456` (senha pública). Troque-a
-imediatamente.
+### Acesso e primeiros passos
 
-### Renomear empresa
+| Serviço | URL |
+| --- | --- |
+| Aplicação | [http://localhost:3001](http://localhost:3001) |
+| Backend | [http://localhost:8081](http://localhost:8081) |
+| WAHA | Serviço interno `waha:3000` (não publicado) |
 
-```powershell
-.\setup.cmd --rename-company
-```
+1. Faça login com o administrador criado no setup. O e-mail é o que você informou; a senha não
+   aparece em nenhum arquivo nem na tela de resumo.
+2. Crie as filas e usuários da equipe.
+3. Para conectar um WhatsApp: em **Conexões**, crie uma conexão e escaneie o QR code com o
+   aparelho. Conexões novas usam WAHA com engine GOWS; conexões antigas seguem em Baileys até
+   a migração individual. Credenciais Baileys não são reaproveitadas pelo WAHA: ao trocar,
+   escaneie um novo QR code.
 
-Lista as empresas (id e nome), pede o id (padrão 1), o novo nome (2 a 100 caracteres) e
-mostra onde o nome aparece antes de confirmar (`s/N`, padrão não). Sem confirmação, nada é
-gravado. O id, os usuários, os planos e os dados não mudam. O nome aparece na barra do topo
-("Bem vindo a ..."), na lista de empresas do super administrador e nos relatórios do
-dashboard. Id inexistente é recusado. Só interativo.
+## Variáveis de ambiente
 
-### Instalação legada (volume `pratichat_postgres-data` já existe)
+Os arquivos reais (`backend/.env`, `frontend/.env`, `.env` da raiz) são gerados pelo setup e
+estão no `.gitignore`. Nunca os publique. Os modelos de referência são `backend/.env.example` e
+`frontend/.env.example`; não copie esses modelos à mão, use o setup.
 
-Se o volume do banco embutido já existe e `backend/.env` não tem as credenciais, o setup
-pergunta `(a) manter valores legados [padrão]  (b) rotacionar agora`. Enter escolhe (a): mantém
-os valores públicos do compose antigo e grava `LEGACY_SECRETS_ACCEPTED=true` em
-`backend/.env`. Rotacionar (b) não altera o banco com volume existente. Se o Docker estiver
-parado ou inacessível, o setup para com erro explícito: nunca decide sobre segredos sem
-consultar o Docker.
+Onde cada coisa fica:
 
-### Duplo clique (Windows)
+- `backend/.env`: fonte da configuração do backend. Só o backend lê o arquivo inteiro.
+- `frontend/.env`: variáveis `VITE_*`, embutidas no build (mudar exige rebuild).
+- `.env` (raiz): derivado pelo setup, com nomes `COMPOSE_*` que o compose usa para postgres,
+  redis e waha, além de portas e perfil (`COMPOSE_PROFILES=embedded-db` no modo embutido).
 
-Se você abrir o `setup.cmd` com duplo clique, a janela fica aberta no fim, com o código
-de saída. A detecção usa o padrão exato do Explorer no `CMDCMDLINE` (`/c ""<caminho>" "`).
-Em terminal (`cmd /c`, `.\setup.cmd`), não pausa. Variáveis:
+Principais variáveis do backend (G = gerada pelo setup; A = automática ou fixa; P = perguntada ou opcional):
 
-- `SETUP_NO_PAUSE=1`: desliga a pausa no duplo clique.
-- `SETUP_PAUSE=1`: força a pausa mesmo fora do duplo clique.
-- `--non-interactive`: nunca pausa.
+| Variável | Exemplo | Origem | Uso |
+| --- | --- | --- | --- |
+| `NODE_ENV` | `production` | A | Modo de execução (fixo no compose) |
+| `PORT` | `8081` | A | Porta interna do backend (fixa) |
+| `BACKEND_HOST_PORT` | `8081` | P/A (raiz) | Porta publicada do backend no host |
+| `FRONTEND_HOST_PORT` | `3001` | P/A (raiz) | Porta publicada do frontend no host |
+| `BACKEND_URL` | `http://localhost:8081` | P | URL pública da API (links de mídia) |
+| `FRONTEND_URL` | `http://localhost:3001` | P | Origem permitida pelo CORS e Socket.IO |
+| `DB_MODE` | `embedded` / `external` | P | Banco embutido (container) ou externo |
+| `DB_HOST`, `DB_PORT` | `postgres` / `5432` no compose | P/A | Host do PostgreSQL |
+| `DB_NAME`, `DB_USER`, `DB_PASS` | `pratichat` | G (embutido) / P (externo) | Credenciais do banco |
+| `DB_DEBUG` | `false` | A | Loga SQL no console quando `true` |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET` | valor secreto | G | Assinatura de tokens |
+| `REDIS_PASSWORD`, `REDIS_URI` | valor secreto | G | Redis (a URI é montada no compose) |
+| `REDIS_OPT_LIMITER_MAX`, `REDIS_OPT_LIMITER_DURATION` | `1`, `3000` | A | Limitador de filas |
+| `WAHA_URL` | `http://waha:3000` | A | URL interna da API WAHA |
+| `WAHA_API_KEY` | valor secreto | G | Autenticação da API WAHA |
+| `WAHA_WEBHOOK_URL` | `http://backend:8081/webhooks/waha` | A | Callback de eventos WAHA |
+| `WAHA_WEBHOOK_SECRET` | valor secreto | G | Autenticação dos webhooks WAHA |
+| `WAHA_REQUEST_TIMEOUT_MS` | `30000` | A | Timeout das chamadas WAHA |
+| `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD` | `admin` / valor secreto | A / G | Dashboard do WAHA |
+| `FFMPEG_PATH` | `ffmpeg` | A | Conversão de mídia (instalado na imagem) |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM` | | P (opcional) | SMTP para recuperação de senha |
+| `GERENCIANET_CLIENT_ID`, `GERENCIANET_CLIENT_SECRET`, `GERENCIANET_PIX_KEY` | | P (opcional) | Gerencianet (Pix e assinaturas) |
+| `GERENCIANET_PIX_CERT` | `meu-certificado` | P (opcional) | Nome do `.p12` em `backend/certs/`, sem a extensão |
+| `LEGACY_SECRETS_ACCEPTED` | `true` | G (escolha (a)) | Marca de aceite dos segredos legados |
 
-Os argumentos são validados numa whitelist antes de qualquer execução; opção desconhecida
-sai com código 2 e o argumento não é exibido.
+Principais variáveis do frontend:
 
-### Entrada de senha sem mascaramento
+| Variável | Exemplo | Uso |
+| --- | --- | --- |
+| `VITE_BACKEND_URL` | `http://localhost:8081` | URL da API (igual ao `BACKEND_URL` por padrão) |
+| `VITE_HOURS_CLOSE_TICKETS_AUTO` | `24` | Prazo de encerramento automático. **Hoje nenhuma tela consome este valor.** |
+| `PORT` | `3001` | Porta do `frontend/server.js` (`npm start`/F5). **No Docker o nginx escuta 3001 fixo** (`frontend/nginx.conf`), então esta variável não muda a porta do container |
 
-No modo container (sem Node 18+ no host), o wrapper roda o setup com `docker run -i`, sem
-`-t`: a senha digitada fica visível na tela. O setup avisa antes do primeiro prompt de senha.
-Para não expor a senha, instale o Node 18+ no host (o setup então mascara a digitação), ou
-use as variáveis de ambiente `SETUP_ADMIN_*` com `--non-interactive`.
+Sobre `WAHA_URL` e `WAHA_WEBHOOK_URL`: no Docker, o compose injeta `http://waha:3000` e
+`http://backend:8081/webhooks/waha` (nomes da rede interna do Compose). Esses valores têm
+prioridade sobre o `backend/.env`, que tem `http://localhost:3000` e
+`http://localhost:8081/webhooks/waha` para o backend rodando fora do Docker.
 
-### Limitações
+Valores do compose são para desenvolvimento local. Troque senhas, segredos JWT, credenciais de
+e-mail e de integrações antes de qualquer uso fora da máquina local.
 
-- No modo container, o setup não repassa variáveis de ambiente do host (só
-  `COMPOSE_PROJECT_NAME`). Use os arquivos `.env`.
-- O `.env` da raiz é derivado e fica com permissão 600 no Linux/macOS (no Windows, a
-  permissão não se aplica). Ele guarda as credenciais que o compose injeta em
-  postgres, redis e waha. Não edite à mão: use `./setup.sh --edit`, que o regenera.
-  Só o backend lê `backend/.env` inteiro.
-- `docker compose up` puro não funciona sem o setup antes: o compose exige o `.env` da raiz.
-- A senha digitada no prompt (ex.: banco externo) aparece no terminal.
-- Não há `setup.ps1`; use `setup.cmd` no PowerShell (`.\setup.cmd`).
-
-### Parar aplicação
-
-```powershell
-docker compose down
-```
-
-O comando acima preserva os volumes. Para apagar banco, Redis e arquivos
-persistidos, use com cuidado:
-
-```powershell
-docker compose down -v
-```
-
-## Desenvolvimento
-
-Para setup manual no Windows, configure as variáveis de ambiente e execute os
-comandos de backend e frontend descritos nesta seção.
-
-### F5 no VS Code
-
-1. Gere `frontend/build` na primeira execução.
-2. Abra a raiz no VS Code.
-3. Selecione `PratiChat (F5)` em **Run and Debug**.
-4. Pressione `F5`.
-
-O runner `.vscode/start-f5.js` inicia backend e frontend localmente. Ele não
-executa migrations nem seeds.
-
-### Interface e acessibilidade
-
-O frontend usa Vite e React 18. A identidade Pratichat segue os tokens de
-`DESIGN.md`, com azul de ação, superfícies claras/escuras, tipografia Manrope,
-foco visível e espaçamento baseado em 4/8px. Controles de ícone usam o
-`AccessibleIconButton`, que fornece nome acessível e tooltip por foco/hover.
-
-### WhatsApp e WAHA
-
-Novas conexões usam WAHA com engine GOWS. Conexões antigas continuam usando
-Baileys até migração individual. Ao trocar uma conexão para WAHA, escaneie um
-novo QR code; credenciais Baileys não são reutilizadas pelo WAHA.
-
-O backend preserva REST e Socket.IO existentes. WAHA recebe eventos pelo
-endpoint interno `/webhooks/waha`; a chave da API e o segredo do webhook ficam
-somente no backend e no Compose.
-
-Para produção, substitua `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` e as credenciais
-do dashboard por valores fortes. Não exponha a porta do WAHA diretamente à
-internet.
-
-Comandos locais:
-
-```powershell
-Set-Location frontend
-npm start
-npm test
-npm run build
-```
+## Operação
 
 ### Comandos úteis
 
 ```powershell
-# Rebuild completo
-docker compose up --build -d
-
-# Logs de todos os serviços
-docker compose logs -f
-
-# Status dos containers
-docker compose ps
-
-# Parar sem apagar dados
-docker compose down
+docker compose ps                       # estado dos containers
+docker compose logs -f backend          # logs do backend (migrations aparecem aqui)
+docker compose logs -f                  # logs de todos os serviços
+docker compose up --build -d            # rebuild e subida
+docker compose stop postgres            # para o banco embutido, mantém o volume
+docker compose down                     # para e remove containers, MANTÉM volumes
 ```
 
-## Variáveis principais
+> **Aviso:** `docker compose down -v` remove os volumes (`postgres-data`, `redis-data`,
+> `waha-sessions`, `waha-media`, `backend-public`). Isso apaga o banco, as sessões WhatsApp e os
+> arquivos enviados. Use só em ambiente descartável, e faça backup antes.
 
-| Variável | Exemplo | Uso |
+### Atualizar a versão
+
+```bash
+git pull --ff-only
+./setup.sh          # Windows: .\setup.cmd
+```
+
+O setup reaproveita os `.env` existentes (criando backup antes de sobrescrever) e recria só o
+que mudou. Se ele perguntar sobre segredos, mantenha (a) até planejar a rotação.
+
+### Backup e restore
+
+Os comandos abaixo valem só para o banco embutido (`DB_MODE=embedded`). Dentro do container
+`postgres`, o compose já define `POSTGRES_USER` e `POSTGRES_DB` (a partir de `COMPOSE_DB_USER` e
+`COMPOSE_DB_NAME` do `.env` da raiz), então não é preciso digitar usuário nem banco. O arquivo
+passa por `/tmp` do container e vai para a sua máquina com `docker compose cp`. Assim nenhum
+comando depende de `<` ou `>` do shell da máquina.
+
+**Backup, bash:**
+
+```bash
+docker compose exec -T postgres sh -c 'pg_dump -U $POSTGRES_USER -d $POSTGRES_DB > /tmp/backup.sql'
+docker compose cp postgres:/tmp/backup.sql ./backup-banco.sql
+docker compose exec -T postgres rm -f /tmp/backup.sql
+```
+
+**Backup, PowerShell (5.1 ou 7):**
+
+```powershell
+docker compose exec -T postgres sh -c 'pg_dump -U $POSTGRES_USER -d $POSTGRES_DB > /tmp/backup.sql'
+docker compose cp postgres:/tmp/backup.sql .\backup-banco.sql
+docker compose exec -T postgres rm -f /tmp/backup.sql
+```
+
+**Restore.** Atenção: o restore **apaga todos os dados atuais** do banco (o schema `public`
+inteiro, com usuários, tickets, mensagens e configurações). Use em banco vazio ou depois de um
+backup de segurança. Pare o backend e o frontend antes e suba de novo depois.
+
+Bash:
+
+```bash
+docker compose stop backend frontend
+docker compose cp ./backup-banco.sql postgres:/tmp/restore.sql
+echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" | docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB -f -'
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB -f /tmp/restore.sql'
+docker compose exec -T postgres rm -f /tmp/restore.sql
+docker compose start backend frontend
+```
+
+PowerShell (5.1 ou 7):
+
+```powershell
+docker compose stop backend frontend
+docker compose cp .\backup-banco.sql postgres:/tmp/restore.sql
+'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' | docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB -f -'
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB -f /tmp/restore.sql'
+docker compose exec -T postgres rm -f /tmp/restore.sql
+docker compose start backend frontend
+```
+
+Os trechos de SQL vão por stdin (`-f -`), não como argumento: o Windows PowerShell 5.1 quebra
+argumentos que têm aspas duplas, por isso o `sh -c` usa só aspas simples. Ao restaurar um
+backup feito em outra versão do PostgreSQL, confira a compatibilidade antes.
+
+Além do banco, as sessões WhatsApp (`waha-sessions`) e os arquivos (`backend-public`) são volumes
+Docker. Faça backup deles também se não quiser refazer os QR codes.
+
+## Desenvolvimento sem Docker
+
+O caminho recomendado é o Compose. Para desenvolver com `npm` no host, você precisa de
+PostgreSQL e Redis rodando (o backend não sobe sem eles).
+
+O `docker-compose.yml` do projeto **não publica** as portas de Postgres e Redis (eles ficam só
+na rede do Compose). Para o backend no host alcançá-los, há duas saídas:
+
+- um Postgres e um Redis instalados na própria máquina, com usuário e senha iguais aos de
+  `backend/.env` (`DB_*` e `REDIS_URI`); ou
+- publicar as portas só em `127.0.0.1` com um arquivo **local** `docker-compose.override.yml`
+  na raiz. O Compose o lê sozinho. Não crie esse arquivo no repositório nem o commite:
+
+  ```yaml
+  # docker-compose.override.yml (local; não commitar)
+  services:
+    postgres:
+      ports:
+        - "127.0.0.1:5432:5432"
+    redis:
+      ports:
+        - "127.0.0.1:6379:6379"
+  ```
+
+  Se a porta 5432 já estiver ocupada, troque só o lado do host (ex.: `"127.0.0.1:5433:5432"`) e
+  ajuste `DB_PORT` em `backend/.env`. Suba só os dois serviços com `docker compose up -d postgres redis`.
+  O `backend/.env` já traz `DB_HOST=localhost` e `REDIS_URI` com `127.0.0.1:6379` para isso.
+
+### Backend
+
+```bash
+cd backend
+npm install
+npm run db:migrate     # migrations no banco configurado em backend/.env
+npm run dev:server     # ts-node-dev, com reload
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install --legacy-peer-deps
+npm start              # Vite em http://localhost:3001 (host 0.0.0.0)
+```
+
+`--legacy-peer-deps` é a mesma opção usada no `frontend/Dockerfile`, por causa das dependências antigas e da mistura de Material UI v4 e v5.
+
+### VS Code (F5)
+
+Existe o runner `.vscode/start-f5.js` (configuração `PratiChat (F5)` em *Run and Debug*). Ele
+exige `backend/.env` e `frontend/build/index.html` (gere com `npm run build` no frontend), tenta
+iniciar os containers `pratichat-postgres` e `pratichat-redis` e sobe backend e frontend. Ele não
+roda migrations nem seeds. **Atenção:** o Compose v2 nomeia os containers `pratichat-postgres-1`
+e `pratichat-redis-1`, então o runner pode não encontrá-los. Nesse caso suba antes com
+`docker compose up -d postgres redis`. As mensagens de erro do runner citam `EXECUTAR.md`, que
+não existe neste repositório.
+
+## Testes
+
+Os testes ficam em três lugares:
+
+| Onde | Comando | Observações |
 | --- | --- | --- |
-| `PORT` | `8081` | Porta HTTP do backend |
-| `FRONTEND_URL` | `http://localhost:3001` | Origem permitida pelo CORS |
-| `DB_HOST` | `postgres` no Compose | Host do PostgreSQL |
-| `DB_NAME` | `db_name` | Banco da aplicação |
-| `REDIS_URI` | `redis://:senha@redis:6379` | Conexão com Redis |
-| `JWT_SECRET` | valor secreto | Assinatura de tokens |
-| `VITE_BACKEND_URL` | `http://localhost:8081` | URL da API no frontend |
-| `VITE_HOURS_CLOSE_TICKETS_AUTO` | `24` | Prazo de encerramento automático |
-| `WAHA_URL` | `http://waha:3000` | URL interna da API WAHA |
-| `WAHA_API_KEY` | valor secreto | Autenticação da API WAHA |
-| `WAHA_WEBHOOK_URL` | `http://backend:8081/webhooks/waha` | Callback de eventos WAHA |
-| `WAHA_WEBHOOK_SECRET` | valor secreto | Autenticação dos webhooks WAHA |
-| `WAHA_REQUEST_TIMEOUT_MS` | `30000` | Timeout das chamadas WAHA |
+| Raiz (setup) | `node --test tests/setup.test.js tests/security.test.js tests/compose.test.js tests/policy.test.js tests/admin.test.js tests/guards.test.js tests/company.test.js tests/wrapper.test.js tests/security_input.test.js` | Testes do `setup.js` e dos wrappers. `wrapper.test.js` e parte de `admin.test.js` rodam só no Windows (são pulados em outros sistemas). Não escrevem no repositório: usam cópias temporárias |
+| Frontend | `cd frontend && npm test` | Vitest (`vitest run`). Hoje cobre tokens de design e `AccessibleIconButton` |
+| Backend | `cd backend && npm test` | Jest. O script `pretest` roda migrations e seeds em `NODE_ENV=test`, então **exige banco PostgreSQL acessível**. Hoje há um spec de utilitários do WAHA |
 
-Valores de Compose são voltados para desenvolvimento local. Troque senhas,
-segredos JWT, credenciais de e-mail e integrações antes de qualquer uso fora da
-máquina local. Nunca publique arquivos `.env`.
+O lint do backend (`npm run lint`) está quebrado no estado atual. Não use como gate até corrigir.
 
 ## Estrutura do projeto
 
 ```text
 .
-├── backend/
+├── backend/                  API Express + TypeScript
 │   ├── src/
-│   │   ├── controllers/     # Entrada HTTP
-│   │   ├── database/        # Migrations e seeds
-│   │   ├── models/          # Modelos Sequelize
-│   │   ├── routes/          # Rotas Express
-│   │   └── services/        # Regras de negócio
-│   ├── Dockerfile
+│   │   ├── config/           Configuração (banco, Gerencianet)
+│   │   ├── controllers/      Entrada HTTP
+│   │   ├── database/         Migrations e seeds
+│   │   ├── helpers/          Utilitários (sessão WhatsApp, tickets, tokens, mensagens)
+│   │   ├── libs/             Cache Redis, cliente WhatsApp
+│   │   ├── models/           Modelos Sequelize
+│   │   ├── routes/           Rotas Express
+│   │   ├── scripts/          setupAdmin.ts (criar admin, contar, listar e renomear empresa)
+│   │   └── services/         Regras de negócio
+│   ├── Dockerfile            Node 20, build e docker-entrypoint.sh (migrations antes de subir)
 │   └── package.json
-├── frontend/
-│   ├── public/
+├── frontend/                 Interface React + Vite
 │   ├── src/
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── Dockerfile
+│   │   ├── design/           Tokens de design e tema claro/escuro
+│   │   ├── pages/            Telas
+│   │   └── services/         Cliente HTTP e Socket.IO
+│   ├── server.js             Servidor estático (porta 3001)
+│   ├── nginx.conf            Configuração do nginx na imagem
+│   ├── Dockerfile            Build com Node 20 e imagem nginx
 │   └── package.json
-├── .vscode/
-├── docker-compose.yml
-├── EXECUTAR.md
+├── docs/assets/              Banners do README
+├── graphify-out/             Artefatos do grafo de código (versionados)
+├── tests/                    Testes do setup e dos wrappers
+├── .vscode/                  Launch do F5 e runner start-f5.js
+├── setup.js                  Setup (lógica)
+├── setup.cmd                 Wrapper do Windows
+├── setup.sh                  Wrapper do Linux/macOS
+├── docker-compose.yml        Serviços: postgres, redis, waha, backend, frontend
+├── .gitattributes            *.cmd em CRLF e *.sh em LF: não converta essas quebras
 └── README.md
 ```
 
-## Solução rápida de problemas
+## Solução de problemas
+
+### A janela do `setup.cmd` fecha sozinha
+
+Com duplo clique, a janela fica aberta no fim e mostra `Codigo de saida: N`. Se ela fechar sem
+mostrar isso, rode pelo terminal (`.\setup.cmd`) para ver a saída. Em terminal não há pausa
+por padrão. `SETUP_PAUSE=1` força a pausa; `SETUP_NO_PAUSE=1` a desliga.
+
+### Docker não responde ("daemon não respondeu")
+
+- Windows: abra o Docker Desktop e espere o engine ficar "Running".
+- Linux: `sudo systemctl start docker` (somente para iniciar o serviço; o setup não usa sudo) e
+  confirme `docker info`.
+
+O setup falha de propósito nesse caso: não decide sobre segredos sem consultar o Docker.
 
 ### Porta ocupada
 
-Confira processos nas portas usadas:
-
 ```powershell
-Get-NetTCPConnection -LocalPort 3001,5432,6379,8081 -ErrorAction SilentlyContinue
+Get-NetTCPConnection -LocalPort 3001,8081 -ErrorAction SilentlyContinue
 ```
 
-Pare containers da execução anterior ou altere as portas no Compose e nas URLs
-do frontend/backend de forma consistente.
+```bash
+ss -ltnp | grep -E ':(3001|8081)\b'
+```
 
-### Build frontend lento ou com avisos
-
-O projeto usa dependências antigas e pode emitir avisos de depreciação. Avisos
-de lint não impedem o build atual. Aguarde a conclusão antes de acessar a
-aplicação.
+Pare o processo que usa a porta ou troque `FRONTEND_HOST_PORT` / `BACKEND_HOST_PORT` no `.env`
+da raiz e rode `--edit`.
 
 ### Migrations falharam
-
-Veja o log do backend:
 
 ```powershell
 docker compose logs backend
 ```
 
-Em banco local descartável, recrie os volumes:
+Em banco local descartável, `docker compose down -v` e depois `docker compose up --build -d`
+recriam tudo. Não faça isso com dados.
 
-```powershell
-docker compose down -v
-docker compose up --build -d
-```
+### Senha visível ao digitar
 
-## Status
+Modo container (sem Node 18+ no host): o wrapper usa `docker run -i` sem `-t`, então a senha
+aparece na tela. O setup avisa antes do primeiro prompt de senha. Para evitar: instale o Node 18+
+no host (a digitação fica oculta) ou use as variáveis `SETUP_ADMIN_*` com `--non-interactive`.
 
-PratiChat está em desenvolvimento ativo. Interfaces, integrações e regras de
-negócio podem mudar entre versões.
+### Build do frontend lento ou com avisos
+
+O projeto usa dependências antigas e pode emitir avisos de depreciação. Avisos de lint não
+impedem o build. Aguarde a conclusão antes de acessar a aplicação.
+
+### `docker compose up` falha com "rode ./setup.sh"
+
+O Compose exige as variáveis do `.env` da raiz, geradas pelo setup. Rode o setup antes.
+
+### O setup recusou a configuração de banco externo sem confirmação
+
+Banco externo exige modo interativo, porque migrations alteram o schema. Rode sem
+`--non-interactive`, ou use `--skip-up` para só gravar os arquivos.
+
+## Segurança
+
+- Nunca publique `.env` (raiz, backend e frontend) nem os backups `.env.bak-*`: ambos estão no
+  `.gitignore`.
+- Troque a senha padrão `123456` (administrador de seed) no primeiro acesso.
+- Não exponha a porta do WAHA (3000) nem do Postgres/Redis à internet. Eles não são publicados
+  pelo compose.
+- O banco não tem SSL configurado. Ver [Banco externo](#banco-externo).
+- Segredos legados públicos do compose antigo: rotacione (`--edit`) assim que possível.
 
 ## Licença
 
-O projeto declara licença MIT no backend. Consulte a configuração legal do
-projeto antes de redistribuir ou operar em produção.
+O backend declara licença **MIT** em `backend/package.json`. O frontend não declara licença
+(`private: true`). Não há arquivo `LICENSE` no repositório. Confirme a situação legal com o
+titular do projeto antes de redistribuir ou operar em produção.
+
+## Status
+
+O PratiChat está em desenvolvimento ativo. Interfaces, integrações e regras de negócio podem
+mudar entre versões.
