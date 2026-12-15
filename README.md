@@ -73,21 +73,108 @@ flowchart LR
 
 ### Pré-requisitos
 
-- Docker Desktop com Compose.
+- Docker Desktop (Windows/macOS) ou Docker Engine com Compose v2 >= 2.20 (Linux).
 - Git.
-- Pelo menos 4 GB de memória disponíveis para o build frontend.
+- Pelo menos 4 GB de memória disponíveis para o build do frontend.
+- Node 18+ no host é opcional. Sem ele, o setup roda num container `node:20-alpine`
+  (exige Docker).
 
-### Subir aplicação
+### Configurar e subir (recomendado)
 
 Na raiz do projeto:
 
 ```powershell
-docker compose up --build -d
+.\setup.cmd            # Windows
 ```
 
-O Compose inicia frontend, backend, PostgreSQL, Redis e WAHA. Backend executa
-migrations automaticamente. Seeds devem ser executadas manualmente apenas na
-configuração inicial do banco.
+```bash
+./setup.sh             # Linux/macOS
+```
+
+O setup:
+
+1. Verifica Docker, Compose v2, o daemon e as portas 8081 (backend) e 3001 (frontend).
+   Porta ocupada pelo próprio projeto é aceita.
+2. Pergunta só o que falta: URLs públicas, banco embutido ou externo, horas para
+   fechamento automático de tickets e, se quiser, SMTP e Gerencianet (s/N).
+3. Gera segredos fortes (JWT, Redis, WAHA, senha do banco embutido). Nada é
+   reaproveitado dos valores públicos antigos.
+4. Grava `backend/.env`, `frontend/.env` e `.env` (raiz, só portas e perfil do
+   Compose). Antes de sobrescrever, cria `<arquivo>.bak-<data>`. No Linux, 600.
+5. Sobe os containers com `docker compose up --build -d`, espera o backend responder
+   e roda o seed somente se o banco estiver vazio (nunca em banco com dados).
+
+Se os `.env` já existirem completos, o setup mostra `configuração existente, pulando`
+e oferece: manter e subir, editar ou sair.
+
+Sem o setup, `docker compose up` não funciona: o Compose depende do `.env` da raiz.
+
+### Flags
+
+| Flag | Efeito |
+| --- | --- |
+| `--edit` | Altera variáveis já configuradas, com aviso de impacto e confirmação antes de cada uma |
+| `--non-interactive` | Não pergunta: usa padrões e gera segredos. Falha se faltar obrigatória sem padrão. Valores podem vir de variáveis de ambiente com o mesmo nome (ex.: `DB_HOST=...`). Banco externo exige modo interativo |
+| `--skip-up` | Só grava os `.env`; não sobe containers nem roda seed |
+| `--help` | Mostra a ajuda |
+
+Exemplo: `./setup.sh --non-interactive --skip-up`.
+
+### Modo edição
+
+```powershell
+.\setup.cmd --edit
+```
+
+Lista as variáveis (segredos mascarados) e pede os números a alterar. Antes de
+cada alteração com impacto, mostra um aviso e pede confirmação (s/N). Depois
+grava com backup e oferece `docker compose up -d --build`. Principais impactos:
+
+- **DB_USER / DB_PASS / DB_NAME**: com volume `postgres-data` existente, mudar aqui
+  faz o backend perder o acesso ao banco. Para mudar de verdade, altere dentro do
+  Postgres (`ALTER ROLE`/`ALTER DATABASE`) ou recrie o volume (apaga os dados).
+- **JWT_SECRET / JWT_REFRESH_SECRET**: todos os usuários são deslogados.
+- **REDIS_PASSWORD**: backend e Redis reiniciam juntos; se o volume for recriado,
+  jobs de fila podem ser perdidos.
+- **WAHA_API_KEY**: backend e WAHA reiniciam juntos.
+- **WAHA_WEBHOOK_SECRET**: conexões WhatsApp já existentes mantêm o segredo antigo no
+  WAHA. Os webhooks passam a ser rejeitados (401) até excluir e recriar a conexão.
+- **DB_MODE**: os dados não são migrados entre o banco embutido e o externo. O volume
+  embutido é mantido, mas o sistema passa a usar o outro banco.
+- **FRONTEND_URL**: CORS e Socket.IO; se errada, o frontend fica bloqueado.
+- **BACKEND_URL**: base dos links de mídia, inclusive os já salvos.
+- **VITE_***, portas: exigem rebuild/recriação do frontend.
+
+### Banco externo
+
+Em `DB_MODE=external`, o PostgreSQL embutido não sobe. Dentro do container,
+`localhost` aponta para o próprio container: para um banco na máquina host use
+`host.docker.internal` (o compose já adiciona esse nome ao backend). O setup testa
+alcance e login, pede confirmação antes das migrations (que alteram o schema) e
+antes do seed. Ao trocar de embutido para externo, o setup para o postgres
+embutido com `docker compose stop postgres`; o volume `postgres-data` é mantido e não
+é apagado. O backend não suporta SSL para o banco hoje.
+
+### Instalação anterior e segredos públicos
+
+O compose antigo usava valores públicos (JWT, Redis `123456`, chaves do WAHA e
+banco `user`/`senha`/`db_name`). Se o setup encontra esses valores, se o volume
+`postgres-data` já existe sem `backend/.env`, ou se há segredos faltando nessa
+instalação, ele mostra o impacto e pergunta:
+
+- **(a) manter**: usa os valores legados. Funciona, mas os segredos continuam públicos.
+  É o padrão quando há volume legado do banco embutido (há sessão WhatsApp a preservar).
+  A escolha fica gravada em `backend/.env` como `LEGACY_SECRETS_ACCEPTED=true` (com
+  comentário), e depois disso o setup só mostra um aviso de uma linha com o comando
+  `./setup.sh --edit`.
+- **(b) rotacionar**: gera segredos novos, após confirmação (s/N). É o padrão sem volume
+  legado (ex.: `.env` copiado do exemplo antigo, ou modo externo). Com
+  `--non-interactive` e sem volume, rotaciona automaticamente com aviso. Efeitos:
+  - JWT novo: todos os usuários são deslogados.
+  - Redis novo: backend e Redis reiniciam (jobs de fila podem ser perdidos se o volume for recriado).
+  - WAHA novo: as sessões WhatsApp existentes mantêm o segredo antigo no WAHA; os webhooks
+    dão 401 até excluir e recriar cada conexão no sistema.
+  - Banco: não é rotacionado com volume existente. Troque com `ALTER ROLE` e `./setup.sh --edit`.
 
 ### Acessar
 
@@ -97,7 +184,7 @@ configuração inicial do banco.
 | Backend | [http://localhost:8081](http://localhost:8081) |
 | WAHA | Serviço interno `waha:3000` |
 
-Login inicial:
+Login inicial (usuário padrão do seed):
 
 ```text
 E-mail: admin@admin.com
@@ -113,13 +200,28 @@ docker compose ps
 docker compose logs -f backend
 ```
 
-### Criar dados iniciais
+### Criar dados iniciais (seed)
 
-Após o primeiro `docker compose up`, execute seeds somente em banco novo:
+O setup roda o seed sozinho quando o banco está vazio. Para rodar manualmente, em
+banco novo apenas:
 
 ```powershell
-docker compose run --rm --entrypoint sh backend -c "npm run db:seed"
+docker compose exec backend npm run db:seed
 ```
+
+O seed cria um usuário padrão com senha conhecida. Troque-a imediatamente.
+
+### Limitações
+
+- No modo container, o setup não repassa variáveis de ambiente do host (só
+  `COMPOSE_PROJECT_NAME`). Use os arquivos `.env`.
+- O `.env` da raiz é derivado e fica com permissão 600 no Linux/macOS (no Windows, a
+  permissão não se aplica). Ele guarda as credenciais que o compose injeta em
+  postgres, redis e waha. Não edite à mão: use `./setup.sh --edit`, que o regenera.
+  Só o backend lê `backend/.env` inteiro.
+- `docker compose up` puro não funciona sem o setup antes: o compose exige o `.env` da raiz.
+- A senha digitada no prompt (ex.: banco externo) aparece no terminal.
+- Não há `setup.ps1`; use `setup.cmd` no PowerShell (`.\setup.cmd`).
 
 ### Parar aplicação
 

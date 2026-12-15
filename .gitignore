@@ -79,6 +79,10 @@ web_modules/
 .env.production.local
 .env.local
 
+# setup.js: backups de .env (contêm segredos) e .env gerados
+.env.bak-*
+**/.env.bak-*
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

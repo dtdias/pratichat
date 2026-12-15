@@ -7,11 +7,8 @@ RUN npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
 
 COPY . .
 
-ARG VITE_BACKEND_URL=http://localhost:8081
-ARG VITE_HOURS_CLOSE_TICKETS_AUTO=24
-ENV VITE_BACKEND_URL=${VITE_BACKEND_URL}
-ENV VITE_HOURS_CLOSE_TICKETS_AUTO=${VITE_HOURS_CLOSE_TICKETS_AUTO}
-
+# VITE_* vêm de frontend/.env (copiado no contexto: ver .dockerignore).
+# Não defina VITE_* aqui com ARG/ENV: valor de ENV sobrescreveria o .env.
 RUN npm run build
 
 FROM nginx:1.27-alpine
