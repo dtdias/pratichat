@@ -18,6 +18,7 @@
 <p>
   <a href="#início-rápido">Início rápido</a> ·
   <a href="#recursos">Recursos</a> ·
+  <a href="#telas">Telas</a> ·
   <a href="#arquitetura">Arquitetura</a> ·
   <a href="#variáveis-de-ambiente">Variáveis</a> ·
   <a href="#operação">Operação</a> ·
@@ -25,6 +26,8 @@
   <a href="#testes">Testes</a> ·
   <a href="#solução-de-problemas">Problemas</a>
 </p>
+
+<img src="docs/images/screenshots/atendimentos-claro.png" alt="Tela de atendimentos do PratiChat com dados fictícios" width="100%">
 
 </div>
 
@@ -53,6 +56,33 @@ containers com Docker Compose. Veja [Início rápido](#início-rápido).
   (opcional).
 - Eventos em tempo real com Socket.IO.
 - Tema claro e escuro, com controles de ícone acessíveis (nome e tooltip).
+
+## Telas
+
+> As telas usam **dados fictícios** (empresa "Café Aurora", atendentes, contatos com telefones
+> `+55 11 90000-0xxx` e conversas inventadas). Nenhum dado real aparece.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/login-claro.png" alt="Tela de login"><br><sub><b>Login</b>: acesso com e-mail e senha.</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/atendimentos-claro.png" alt="Atendimentos"><br><sub><b>Atendimentos</b>: tickets abertos, aguardando e a conversa aberta.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/dashboard-claro.png" alt="Dashboard"><br><sub><b>Dashboard</b>: indicadores do atendimento e desempenho por atendente.</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/contatos-claro.png" alt="Contatos"><br><sub><b>Contatos</b>: lista de contatos com número do WhatsApp.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/filas-claro.png" alt="Filas"><br><sub><b>Filas</b>: setores com cor e mensagem de saudação.</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/conexoes-claro.png" alt="Conexões"><br><sub><b>Conexões</b>: sessões do WhatsApp e estado de cada uma.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/atendimentos-escuro.png" alt="Atendimentos no tema escuro"><br><sub><b>Tema escuro</b>: a mesma tela de atendimentos no modo escuro.</sub></td>
+    <td width="50%"><img src="docs/images/gifs/demo-login-atendimentos.gif" alt="Demonstração: login, lista de atendimentos e abertura de uma conversa"><br><sub><b>Demonstração</b>: login, lista de atendimentos e abertura de conversas.</sub></td>
+  </tr>
+</table>
+
+Catálogo completo (screenshots extras, GIFs e vídeos, com tamanhos e SHA-256): [docs/images/README.md](docs/images/README.md).
+Tour de ~75 s em vídeo: [docs/images/videos/tour-completo.mp4](docs/images/videos/tour-completo.mp4).
 
 ## Arquitetura
 
