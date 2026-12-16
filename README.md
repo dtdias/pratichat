@@ -27,7 +27,8 @@
   <a href="#solução-de-problemas">Problemas</a>
 </p>
 
-<img src="docs/images/screenshots/atendimentos-claro.png" alt="Tela de atendimentos do PratiChat com dados fictícios" width="100%">
+<img src="docs/images/gifs/demo-login-atendimentos.gif" alt="Demonstração do PratiChat com dados fictícios: login, lista de atendimentos e abertura de uma conversa" width="960"><br>
+<sub><a href="docs/images/videos/tour-completo.mp4">Ver o tour completo em vídeo</a></sub>
 
 </div>
 
