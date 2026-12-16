@@ -18,6 +18,7 @@
 <p>
   <a href="#início-rápido">Início rápido</a> ·
   <a href="#recursos">Recursos</a> ·
+  <a href="#telas">Telas</a> ·
   <a href="#arquitetura">Arquitetura</a> ·
   <a href="#variáveis-de-ambiente">Variáveis</a> ·
   <a href="#operação">Operação</a> ·
@@ -25,6 +26,8 @@
   <a href="#testes">Testes</a> ·
   <a href="#solução-de-problemas">Problemas</a>
 </p>
+
+<img src="docs/images/screenshots/atendimentos-claro.png" alt="Tela de atendimentos do PratiChat com dados fictícios" width="100%">
 
 </div>
 
@@ -53,6 +56,33 @@ containers com Docker Compose. Veja [Início rápido](#início-rápido).
   (opcional).
 - Eventos em tempo real com Socket.IO.
 - Tema claro e escuro, com controles de ícone acessíveis (nome e tooltip).
+
+## Telas
+
+> As telas usam **dados fictícios** (empresa "Café Aurora", atendentes, contatos com telefones
+> `+55 11 90000-0xxx` e conversas inventadas). Nenhum dado real aparece.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/login-claro.png" alt="Tela de login"><br><sub><b>Login</b>: acesso com e-mail e senha.</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/atendimentos-claro.png" alt="Atendimentos"><br><sub><b>Atendimentos</b>: tickets abertos, aguardando e a conversa aberta.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/dashboard-claro.png" alt="Dashboard"><br><sub><b>Dashboard</b>: indicadores do atendimento e desempenho por atendente.</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/contatos-claro.png" alt="Contatos"><br><sub><b>Contatos</b>: lista de contatos com número do WhatsApp.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/filas-claro.png" alt="Filas"><br><sub><b>Filas</b>: setores com cor e mensagem de saudação.</sub></td>
+    <td width="50%"><img src="docs/images/screenshots/conexoes-claro.png" alt="Conexões"><br><sub><b>Conexões</b>: sessões do WhatsApp e estado de cada uma.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshots/atendimentos-escuro.png" alt="Atendimentos no tema escuro"><br><sub><b>Tema escuro</b>: a mesma tela de atendimentos no modo escuro.</sub></td>
+    <td width="50%"><img src="docs/images/gifs/demo-login-atendimentos.gif" alt="Demonstração: login, lista de atendimentos e abertura de uma conversa"><br><sub><b>Demonstração</b> (GIF, 1,84 MB): login, lista de atendimentos e abertura de conversas.</sub></td>
+  </tr>
+</table>
+
+Catálogo completo (screenshots extras, GIFs e vídeos, com tamanhos e SHA-256): [docs/images/README.md](docs/images/README.md).
+Tour de ~75 s em vídeo (MP4, 999 KB): [docs/images/videos/tour-completo.mp4](docs/images/videos/tour-completo.mp4).
 
 ## Arquitetura
 
@@ -172,7 +202,18 @@ Opções:
                      usa admin@admin.com / 123456 (senha pública, com aviso). SETUP_COMPANY_NAME e
                      SETUP_ADMIN_NAME são opcionais.
   --rename-company   renomeia uma empresa existente (lista, pede o id e o novo nome, confirma). Só interativo.
+  --force-project    permite operar um projeto Docker que já tem containers criados em OUTRO diretório
+                     (pede confirmação s/N; sem terminal, a flag basta, com aviso).
   --help             mostra esta ajuda
+
+Windows: sem argumentos, o setup aguarda Enter no fim (duplo clique não fecha a janela). SETUP_NO_PAUSE=1 desliga; SETUP_PAUSE=1 força.
+
+Projeto Docker: por padrão "pratichat". Para instalar uma segunda cópia sem mexer na primeira, defina
+COMPOSE_PROJECT_NAME (ex.: set COMPOSE_PROJECT_NAME=pratichat-teste no Windows; export no Linux/macOS).
+Vazio ou só espaços = padrão. O setup mostra "Projeto Docker: X | Diretório: Y" antes de qualquer ação e
+recusa um projeto que já tem containers de outra pasta (ver --force-project).
+Ao remover o projeto pelo Docker Desktop, NÃO marque os volumes se quiser manter a instalação: os dados
+ficam nos volumes (<projeto>_postgres-data etc.) e ./setup.sh (ou docker compose -p <projeto> up -d) recria os containers.
 
 Arquivos: backend/.env (fonte), frontend/.env e .env (raiz: derivado, 600, com as credenciais
 que o compose injeta em postgres/redis/waha). Antes de sobrescrever um .env é criado <arquivo>.bak-<data>.
