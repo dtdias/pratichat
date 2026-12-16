@@ -7,10 +7,10 @@ set -eu
 # Whitelist (mesmo critério do setup.cmd): só estas opções passam; o argumento não é ecoado.
 for a in "$@"; do
   case "$a" in
-    --edit|--non-interactive|--skip-up|--create-admin|--rename-company|--help|-h) ;;
+    --edit|--non-interactive|--skip-up|--create-admin|--rename-company|--force-project|--help|-h) ;;
     *)
       echo "ERRO: opção desconhecida (argumento não exibido por segurança)." >&2
-      echo "Opções válidas: --edit --non-interactive --skip-up --create-admin --rename-company --help" >&2
+      echo "Opções válidas: --edit --non-interactive --skip-up --create-admin --rename-company --force-project --help" >&2
       exit 2 ;;
   esac
 done
@@ -35,6 +35,17 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+# Modo container exige caminho absoluto POSIX (Linux/macOS). O repo é montado no MESMO caminho do host
+# e é o diretório de trabalho: o compose grava esse caminho no label working_dir dos containers, igual ao
+# de uma execução nativa. No Windows (Git Bash, caminho C:/...) o Docker recusa -w relativo a drive: use Node 18+.
+case "$HOSTDIR" in
+  /*) ;;
+  *)
+    echo "ERRO: modo container exige caminho absoluto Linux/macOS (aqui: $HOSTDIR)." >&2
+    echo "No Windows use Node 18+ no PATH: node setup.js (ou setup.cmd)." >&2
+    exit 1 ;;
+esac
+
 # O container roda como root (para instalar o cliente Docker) e o setup.js devolve a posse
 # dos arquivos gerados ao usuário que chamou o script (HOST_UID/HOST_GID).
 # COMPOSE_PROJECT_NAME é repassado para o compose não cair no projeto padrão por engano.
@@ -42,7 +53,7 @@ TTY_FLAG=-i
 if [ -t 0 ]; then TTY_FLAG=-it; fi
 
 exec docker run --rm $TTY_FLAG \
-  -v "$HOSTDIR:/app" -w /app \
+  -v "$HOSTDIR:$HOSTDIR" -w "$HOSTDIR" \
   -v /var/run/docker.sock:/var/run/docker.sock \
   --add-host=host.docker.internal:host-gateway \
   -e SETUP_IN_CONTAINER=1 -e COMPOSE_PROJECT_NAME \

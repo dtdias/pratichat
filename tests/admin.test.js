@@ -4,14 +4,14 @@
 // Rodar: node --test tests/setup.test.js tests/security.test.js tests/compose.test.js tests/policy.test.js tests/admin.test.js
 // Senhas de teste são fictícias; nunca são impressas.
 
-const { test, after } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { PassThrough } = require('stream');
-const { spawnSync } = require('child_process');
 
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -51,7 +51,7 @@ function scriptedIO({ lines = [], secrets = [], defaults = [] }) {
 
 test('seed sem admin customizado: só nomes por -e (inclusive SEED_COMPANY_NAME); sem SEED_ADMIN_* no env', () => {
   const inv = setup.seedInvocation(null, 'Empresa Sem Admin');
-  assert.deepEqual(inv.args.slice(0, 3), ['compose', 'exec', '-T']);
+  assert.deepEqual(inv.args.slice(0, 5), ['compose', '-p', setup.PROJECT_NAME, 'exec', '-T']);
   assert.ok(inv.args.includes('SEED_COMPANY_NAME'));
   assert.equal(inv.env.SEED_COMPANY_NAME, 'Empresa Sem Admin');
   assert.equal(inv.env.SEED_ADMIN_PASSWORD, undefined, 'sem senha no env');
@@ -238,79 +238,4 @@ test('yesNoDefault: Enter devolve o padrão; s/n explícitos', async () => {
   h.io.close();
 });
 
-/* ------------------------------------------ 7. wrappers (somente Windows) */
-
-const isWin = process.platform === 'win32';
-// Os testes de wrapper rodam uma CÓPIA (setup.cmd + setup.js) em diretório temporário: nunca o repo real.
-const WRAP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-admin-wrap-'));
-fs.copyFileSync(path.join(ROOT, 'setup.cmd'), path.join(WRAP_DIR, 'setup.cmd'));
-fs.copyFileSync(path.join(ROOT, 'setup.js'), path.join(WRAP_DIR, 'setup.js'));
-const CMD = path.join(WRAP_DIR, 'setup.cmd');
-const CMD_ENV = { ...process.env, PATH: path.dirname(process.execPath) + ';' + (process.env.SystemRoot || 'C:\\Windows') + '\\System32' };
-
-// Sentinela: se setup.js/setup.cmd sumirem do repo durante os testes, o run falha aqui (não só depois).
-after(() => {
-  for (const f of ['setup.js', 'setup.cmd']) {
-    if (!fs.existsSync(path.join(ROOT, f))) throw new Error(`SENTINELA: ${f} sumiu do repo durante os testes`);
-  }
-});
-
-// Linha que começa com "" (simulação de duplo clique) segue crua; as demais recebem aspas externas.
-function runCmdLine(cmdLine, extraEnv = {}) {
-  const arg = cmdLine.startsWith('""') ? cmdLine : `"${cmdLine}"`;
-  return spawnSync('cmd.exe', ['/d', '/c', arg], {
-    cwd: WRAP_DIR, env: { ...CMD_ENV, ...extraEnv }, encoding: 'utf8', input: '', timeout: 60000, windowsVerbatimArguments: true,
-  });
-}
-
-test('wrapper: flag desconhecida recusada com exit 2 (argumento não é ecoado)', { skip: !isWin }, () => {
-  const r = runCmdLine(`"${CMD}" --foo`, { SETUP_NO_PAUSE: '1' });
-  assert.ok(!r.stdout.includes('--foo'), 'o argumento não aparece na saída');
-  assert.equal(r.status, 2);
-  assert.ok(r.stdout.includes('argumento nao exibido'));
-});
-
-test('wrapper: metacaracteres na flag não executam comando (sem PWNED)', { skip: !isWin }, () => {
-  const r = runCmdLine(`"${CMD}" "--skip-up&&echo PWNED"`, { SETUP_NO_PAUSE: '1' });
-  assert.equal(r.status, 2);
-  assert.ok(!/^PWNED\s*$/m.test(r.stdout), 'comando injetado não executou');
-});
-
-test('wrapper: --create-admin está na whitelist (não é recusada)', { skip: !isWin }, () => {
-  const r = runCmdLine(`"${CMD}" --create-admin --help`, { SETUP_NO_PAUSE: '1' });
-  assert.notEqual(r.status, 2);
-});
-
-// O padrão do Explorer é cmd /c ""<caminho>" " (sem argumentos). Com argumentos não é duplo clique: não pausa.
-// A pausa do duplo clique verdadeiro é testada em tests/wrapper.test.js.
-test('wrapper: cmd /c ""caminho" --help" (com argumentos) não pausa', { skip: !isWin }, () => {
-  const r = runCmdLine(`""${CMD}" --help"`, {});
-  assert.equal(r.status, 0);
-  assert.ok(!r.stdout.includes('Codigo de saida'), 'sem pausa fora do padrão exato do Explorer');
-});
-
-// Terminal: o setup roda chamado por outro .cmd (a linha de comando do cmd não traz o caminho do setup).
-test('wrapper: chamado de um terminal (sem caminho na linha de comando) não pausa', { skip: !isWin }, () => {
-  const invoke = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'setup-inv-')), 'invoke.cmd');
-  fs.writeFileSync(invoke, `@echo off\r\ncall "${CMD}" --help\r\nexit /b %ERRORLEVEL%\r\n`);
-  const r = spawnSync('cmd.exe', ['/d', '/c', invoke], { cwd: WRAP_DIR, env: CMD_ENV, encoding: 'utf8', input: '', timeout: 60000 });
-  assert.ok(!r.stdout.includes('Codigo de saida'), 'sem pausa fora do duplo clique');
-  assert.equal(r.status, 0);
-});
-
-test('wrapper: --non-interactive nunca pausa, mesmo com duplo clique', { skip: !isWin }, () => {
-  const r = runCmdLine(`""${CMD}" --non-interactive --help"`, {});
-  assert.ok(!r.stdout.includes('Codigo de saida'));
-});
-
-test('wrapper: SETUP_NO_PAUSE desliga a pausa', { skip: !isWin }, () => {
-  const r = runCmdLine(`""${CMD}" --help"`, { SETUP_NO_PAUSE: '1' });
-  assert.ok(!r.stdout.includes('Codigo de saida'));
-});
-
-test('setup.cmd está em CRLF no working tree', () => {
-  const buf = fs.readFileSync(path.join(ROOT, 'setup.cmd'));
-  const lf = buf.toString('latin1').split('\n').length - 1;
-  const crlf = buf.toString('latin1').split('\r\n').length - 1;
-  assert.equal(lf, crlf, 'todas as quebras são CRLF');
-});
+/* ------------------------------------------ 7. wrappers: movidos para tests/wrapper.test.js (sem payloads) */

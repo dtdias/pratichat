@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 
 // Compose antigo (público): .env de instalação legada com PORT errada, NODE_ENV vazio e segredos públicos.
