@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 
 const CLEAN_ENV = Object.fromEntries(setup.VARS.map((v) => [v.key, undefined]));
