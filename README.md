@@ -77,12 +77,12 @@ containers com Docker Compose. Veja [Início rápido](#início-rápido).
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/screenshots/atendimentos-escuro.png" alt="Atendimentos no tema escuro"><br><sub><b>Tema escuro</b>: a mesma tela de atendimentos no modo escuro.</sub></td>
-    <td width="50%"><img src="docs/images/gifs/demo-login-atendimentos.gif" alt="Demonstração: login, lista de atendimentos e abertura de uma conversa"><br><sub><b>Demonstração</b>: login, lista de atendimentos e abertura de conversas.</sub></td>
+    <td width="50%"><img src="docs/images/gifs/demo-login-atendimentos.gif" alt="Demonstração: login, lista de atendimentos e abertura de uma conversa"><br><sub><b>Demonstração</b> (GIF, 1,84 MB): login, lista de atendimentos e abertura de conversas.</sub></td>
   </tr>
 </table>
 
 Catálogo completo (screenshots extras, GIFs e vídeos, com tamanhos e SHA-256): [docs/images/README.md](docs/images/README.md).
-Tour de ~75 s em vídeo: [docs/images/videos/tour-completo.mp4](docs/images/videos/tour-completo.mp4).
+Tour de ~75 s em vídeo (MP4, 999 KB): [docs/images/videos/tour-completo.mp4](docs/images/videos/tour-completo.mp4).
 
 ## Arquitetura
 

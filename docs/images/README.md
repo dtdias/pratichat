@@ -2,12 +2,12 @@
 
 Capturas, GIFs e vídeos de demonstração, para reuso em documentação e apresentações.
 
-> **Dados fictícios.** Empresa "Café Aurora", atendentes, contatos (telefones `+55 11 90000-0xxx`, e-mails `@exemplo.com.br`) e conversas são inventados. Nenhum dado real aparece. Conexão WhatsApp simulada no navegador, sem sessão real.
+> **Dados fictícios.** Empresa "Café Aurora", atendentes, contatos (telefones `+55 11 90000-0xxx`, e-mails `@exemplo.com.br`) e usuários (e-mails `@cafeaurora.exemplo`) e conversas são inventados. Nenhum dado real aparece. Conexão WhatsApp simulada no navegador, sem sessão real.
 
 ## Como as capturas foram feitas
 
 - Ambiente: copia do projeto com dados de demonstração, navegador Chromium (Playwright), idioma pt-BR, sem toasts nem alertas visíveis.
-- Desktop: 1440 × 900. Dashboard: 1440 × 925 (para caber a tabela inteira). Tema escuro: via preferência do app.
+- Desktop: 1440 × 900 em todas as telas, incluindo os dois dashboards. Tema escuro: via preferência do app.
 - Mobile: 390 × 844 (largura de viewport, densidade 1×).
 - GIFs: 960 px de largura, 10 fps, paleta de 64 cores, até 14,5 s, MP4 H.264.
 - Vídeos: 1440 × 900, 30 fps, H.264 (yuv420p), sem áudio, faststart; poster no quadro de 8 s.
@@ -60,7 +60,7 @@ Capturas, GIFs e vídeos de demonstração, para reuso em documentação e apres
 | `videos/configuracao-inicial.mp4` | Formulário "Adicionar fila" com o nome digitado, e tela de conexões (sem QR code escaneado). A fila e o usuário **não** são salvos neste vídeo. | 1440×900 | 88.5 s | 715 KB | claro | desktop | 2026-12-16 | `34EFC14F17EEE64211DACF82F22F5C5A02F8AA2737C1B8001CA868D71CCF6820` |
 | `videos/fluxo-atendimento-poster.png` | Poster (quadro) do vídeo fluxo-atendimento. | 1440×900 | — | 375 KB | claro | desktop | 2026-12-16 | `599251CDAA597F52667D85E00EF8321AC9F87EB44BD7CCEF6CF500083EBEF248` |
 | `videos/fluxo-atendimento.mp4` | Ticket pendente: aceitar, responder, aplicar tag "Orçamento" e clicar em FINALIZAR (no último quadro, a ação está em andamento). Envio simulado. | 1440×900 | 33.9 s | 591 KB | claro | desktop | 2026-12-16 | `2DB32E3FC2761280A0C61C69CD53A1CFB27D14A866B5AFDAE6A2D4FBC065B632` |
-| `videos/tour-completo-poster.png` | Poster (quadro) do vídeo tour-completo. | 1440×900 | — | 387 KB | claro | desktop | 2026-12-16 | `520EC853C459A4A4AAA11169F24D7907D2105C478928709B865FA516F0E0FD85` |
+| `videos/tour-completo-poster.png` | Poster (quadro de 8 s) do vídeo tour-completo: mostra o dashboard sem dados de período. | 1440×900 | — | 387 KB | claro | desktop | 2026-12-16 | `520EC853C459A4A4AAA11169F24D7907D2105C478928709B865FA516F0E0FD85` |
 | `videos/tour-completo.mp4` | Tour: login, dashboard, atendimentos, kanban, contatos, filas, conexões, agendamentos, campanhas e configurações. | 1440×900 | 74.8 s | 999 KB | claro | desktop | 2026-12-16 | `01F80D752B59A5BCEC2AE9F1409794CFFB034975FE5960B40A47B1D7A034973E` |
 
 ## Totais
@@ -76,3 +76,4 @@ Capturas, GIFs e vídeos de demonstração, para reuso em documentação e apres
 - Os vídeos não têm áudio.
 - O tour (`tour-completo.mp4`) mostra a resposta simulada na versão de gravação anterior, com texto mais longo; o GIF `responder-atendimento.gif` e as capturas usam a versão curta.
 - O vídeo `configuracao-inicial.mp4` não cria fila nem usuário (mostra o formulário preenchido e a tela de conexões).
+- O poster do tour (`tour-completo-poster.png`) mostra o dashboard sem dados de período.
