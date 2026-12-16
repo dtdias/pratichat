@@ -9,6 +9,7 @@ import {
 } from "@material-ui/core";
 import AccessibleIconButton from "../../components/AccessibleIconButton";
 
+import { alpha } from "@material-ui/core/styles";
 import { useHistory, useParams } from "react-router-dom";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { useDate } from "../../hooks/useDate";
@@ -40,6 +41,19 @@ const useStyles = makeStyles((theme) => ({
   },
   listItem: {
     cursor: "pointer",
+    color: theme.palette.text.primary,
+    // texto secundario: 0.7 do text.primary mantem AA >= 4.5 nos dois temas
+    "& .MuiListItemText-secondary": {
+      color: alpha(theme.palette.text.primary, 0.7),
+    },
+  },
+  // espaco para os 2 botoes (editar + excluir) do ListItemSecondaryAction
+  itemText: {
+    paddingRight: 96,
+  },
+  listItemActive: {
+    borderLeft: `6px solid ${theme.palette.primary.main}`,
+    backgroundColor: theme.palette.chatlist,
   },
 }));
 
@@ -107,13 +121,6 @@ export default function ChatList({
       : "";
   };
 
-  const getItemStyle = (chat) => {
-    return {
-      borderLeft: chat.uuid === id ? "6px solid #002d6e" : null,
-      backgroundColor: chat.uuid === id ? "theme.palette.chatlist" : null,
-    };
-  };
-
   return (
     <>
       <ConfirmationModal
@@ -133,11 +140,13 @@ export default function ChatList({
                 <ListItem
                   onClick={() => goToMessages(chat)}
                   key={key}
-                  className={classes.listItem}
-                  style={getItemStyle(chat)}
+                  className={`${classes.listItem} ${
+                    chat.uuid === id ? classes.listItemActive : ""
+                  }`}
                   button
                 >
                   <ListItemText
+                    className={classes.itemText}
                     primary={getPrimaryText(chat)}
                     secondary={getSecondaryText(chat)}
                   />

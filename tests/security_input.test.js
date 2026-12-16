@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { PassThrough } = require('stream');
 
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 const ROOT = path.join(__dirname, '..');
 
@@ -49,11 +50,9 @@ test('createIO sem terminal: aviso sai uma vez, antes do primeiro prompt de senh
   io.close();
 });
 
-test('setup.cmd (container) avisa antes de docker run', () => {
+test('setup.cmd não tem mais modo container (docker run): o Windows exige Node 18+ no PATH', () => {
   const src = fs.readFileSync(path.join(ROOT, 'setup.cmd'), 'utf8');
-  const warn = src.indexOf('a senha digitada FICARA VISIVEL');
-  const run = src.indexOf('docker run --rm -i');
-  assert.ok(warn > 0 && run > warn, 'aviso impresso antes do docker run -i');
+  assert.ok(!src.includes('docker run'), 'sem fallback em container no .cmd');
 });
 
 /* ------------------------------------------- 4. campos do admin = CreateUserService */

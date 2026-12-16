@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 const ROOT = path.join(__dirname, '..');
 
@@ -148,11 +149,10 @@ test('backend: modo renomear valida id e nome, usa findByPk e não aceita SQL', 
   assert.match(src, /EMPRESA_RENOMEADA/);
 });
 
-test('wrappers: --rename-company na whitelist do setup.cmd e do setup.sh', () => {
+test('wrappers: setup.cmd repassa %* ao setup.js (sem whitelist própria); setup.sh tem as flags novas', () => {
   const cmd = fs.readFileSync(path.join(ROOT, 'setup.cmd'), 'utf8');
   const sh = fs.readFileSync(path.join(ROOT, 'setup.sh'), 'utf8');
-  assert.match(cmd, /"%~1"=="--rename-company" goto add_rc/);
-  assert.match(cmd, /--create-admin/);
-  assert.match(sh, /--rename-company\|--help/);
-  assert.match(sh, /--create-admin\|--rename-company/);
+  assert.ok(cmd.includes('%*'), 'setup.cmd repassa os argumentos');
+  assert.match(sh, /--create-admin\|--rename-company\|--force-project\|--help/);
+  assert.match(sh, /--rename-company\|--force-project/);
 });

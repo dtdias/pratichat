@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -315,7 +316,7 @@ test('backup usa .env.bak-<AAAAMMDD-HHMMSS>', () => {
 test('parseArgs reconhece flags e aponta opção desconhecida', () => {
   assert.deepEqual(
     { ...setup.parseArgs(['--edit', '--non-interactive', '--skip-up']), unknown: [] },
-    { edit: true, nonInteractive: true, skipUp: true, createAdmin: false, renameCompany: false, help: false, unknown: [] },
+    { edit: true, nonInteractive: true, skipUp: true, createAdmin: false, renameCompany: false, forceProject: false, help: false, unknown: [] },
   );
   assert.deepEqual(setup.parseArgs(['--bogus']).unknown, ['--bogus']);
   assert.equal(setup.parseArgs(['--help']).help, true);
