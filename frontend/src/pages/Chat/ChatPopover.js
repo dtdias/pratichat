@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { makeStyles } from "@material-ui/core/styles";
+import { alpha, makeStyles } from "@material-ui/core/styles";
 import toastError from "../../errors/toastError";
 import Popover from "@material-ui/core/Popover";
 import ForumIcon from "@material-ui/icons/Forum";
@@ -36,6 +36,21 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1),
     overflowY: "scroll",
     ...theme.scrollbarStyles,
+  },
+  chatItem: {
+    cursor: "pointer",
+    border: `1px solid ${theme.palette.divider}`,
+    color: theme.palette.text.primary,
+    // texto secundario: 0.7 do text.primary mantem AA >= 4.5 nos dois temas
+    "& .MuiListItemText-secondary": {
+      color: alpha(theme.palette.text.primary, 0.7),
+    },
+  },
+  chatItemEven: {
+    backgroundColor: theme.palette.boxlist,
+  },
+  chatItemOdd: {
+    backgroundColor: theme.palette.background.paper,
   },
 }));
 
@@ -263,11 +278,9 @@ export default function ChatPopover() {
               chats.map((item, key) => (
                 <ListItem
                   key={key}
-                  style={{
-                    background: key % 2 === 0 ? "#ededed" : "white",
-                    border: "1px solid #eee",
-                    cursor: "pointer",
-                  }}
+                  className={`${classes.chatItem} ${
+                    key % 2 === 0 ? classes.chatItemEven : classes.chatItemOdd
+                  }`}
                   onClick={() => goToMessages(item)}
                   button
                 >
