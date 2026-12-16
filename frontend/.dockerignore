@@ -1,0 +1,6 @@
+node_modules
+build
+.env.*
+*.log
+# .env NÃO é excluído de propósito: o Vite precisa dele para as VITE_* do build.
+# Só contém VITE_* e PORT (valores públicos embutidos no bundle).

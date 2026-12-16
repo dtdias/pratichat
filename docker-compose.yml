@@ -1,0 +1,119 @@
+# Compose do PratiChat.
+# Sem segredos fixos. Fonte: backend/.env (gerado pelo setup.js).
+# O .env da raiz é derivado pelo setup.js (600, no .gitignore). Ele traz nomes COMPOSE_* (portas, perfil,
+# host do banco e as credenciais que o compose injeta em postgres, redis e waha). Os nomes COMPOSE_*
+# evitam que variáveis exportadas no shell (DB_USER, REDIS_PASSWORD...) sobrescrevam a interpolação.
+# Sem o setup, o compose não sobe.
+# Cada serviço recebe só o que usa: somente o backend lê backend/.env inteiro.
+
+name: pratichat
+
+services:
+  postgres:
+    # Só sobe com COMPOSE_PROFILES=embedded-db (DB_MODE=embedded). Com banco externo não é criado.
+    image: postgres:14
+    profiles: ["embedded-db"]
+    environment:
+      POSTGRES_USER: ${COMPOSE_DB_USER:?rode ./setup.sh}
+      POSTGRES_PASSWORD: ${COMPOSE_DB_PASS:?rode ./setup.sh}
+      POSTGRES_DB: ${COMPOSE_DB_NAME:?rode ./setup.sh}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    environment:
+      REDIS_PASSWORD: ${COMPOSE_REDIS_PASSWORD:?rode ./setup.sh}
+    entrypoint:
+      - sh
+      - -c
+      - 'exec redis-server --requirepass "$$REDIS_PASSWORD"'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli --no-auth-warning -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  waha:
+    image: devlikeapro/waha:gows-2026.7.2
+    # PORT fixo: o WAHA escuta em 3000 (não herda nada do backend).
+    environment:
+      PORT: "3000"
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_API_KEY: ${COMPOSE_WAHA_API_KEY:?rode ./setup.sh}
+      WAHA_DASHBOARD_USERNAME: ${COMPOSE_WAHA_DASHBOARD_USERNAME:?rode ./setup.sh}
+      WAHA_DASHBOARD_PASSWORD: ${COMPOSE_WAHA_DASHBOARD_PASSWORD:?rode ./setup.sh}
+    expose:
+      - "3000"
+    volumes:
+      - waha-sessions:/app/.sessions
+      - waha-media:/app/.media
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health', { headers: { 'X-Api-Key': process.env.WAHA_API_KEY } }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    # Fonte da configuração do backend. Os valores abaixo sobrescrevem o que vem do arquivo
+    # porque valem só dentro da rede do Compose (ou são fixos por design).
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      PORT: "8081"
+      DB_DIALECT: postgres
+      DB_HOST: ${COMPOSE_DB_HOST:?rode ./setup.sh}
+      DB_PORT: ${COMPOSE_DB_PORT:?rode ./setup.sh}
+      REDIS_URI: redis://:${COMPOSE_REDIS_PASSWORD:?rode ./setup.sh}@redis:6379
+      WAHA_URL: http://waha:3000
+      WAHA_WEBHOOK_URL: http://backend:8081/webhooks/waha
+    # host.docker.internal resolve para a máquina host (banco externo na máquina host).
+    # No Docker Desktop já existe; no Linux precisa deste mapeamento.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+      waha:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_HOST_PORT:-8081}:8081"
+    volumes:
+      - backend-public:/app/public
+    restart: unless-stopped
+
+  frontend:
+    # VITE_* são lidas do frontend/.env durante o build (ver frontend/.dockerignore e Dockerfile).
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_HOST_PORT:-3001}:3001"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  backend-public:
+  waha-sessions:
+  waha-media:

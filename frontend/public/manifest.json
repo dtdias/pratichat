@@ -1,0 +1,20 @@
+{
+	"short_name": "Pratichat",
+	"name": "Pratichat | Central de atendimento",
+	"icons": [
+		{
+			"src": "pratichat-mark.svg",
+			"sizes": "64x64",
+			"type": "image/svg+xml"
+		},
+		{
+			"src": "pratichat-mark.svg",
+			"sizes": "64x64",
+			"type": "image/svg+xml"
+		}
+	],
+	"start_url": ".",
+	"display": "standalone",
+	"theme_color": "#024AD8",
+	"background_color": "#ffffff"
+}
