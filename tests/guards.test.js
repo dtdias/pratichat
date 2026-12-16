@@ -10,6 +10,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { EventEmitter } = require('events');
 
+const { isolatedEnv } = require('./_isolate');
+require('./_isolate').applyToProcess();
 const setup = require('../setup.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -44,7 +46,7 @@ test('filho real: promessa pendente sem handles termina com exit 1 e a mensagem 
     'installExitGuard(process, (m) => process.stderr.write(m));',
     'new Promise(() => {}); // nada pendente: o loop esvazia',
   ].join('\n');
-  const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', env: isolatedEnv() });
   assert.equal(r.status, 1, 'exit code deve ser 1');
   assert.ok(r.stderr.includes('setup interrompido inesperadamente'), 'mensagem presente');
 });
@@ -55,7 +57,7 @@ test('filho real: fluxo que conclui com settle(0) sai com 0 e sem mensagem', () 
     'const g = installExitGuard(process, (m) => process.stderr.write(m));',
     'Promise.resolve(0).then((c) => g.settle(c));',
   ].join('\n');
-  const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', env: isolatedEnv() });
   assert.equal(r.status, 0);
   assert.equal(r.stderr, '');
 });

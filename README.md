@@ -117,7 +117,7 @@ Observação: a interface usa Material UI v4 (`@material-ui/core`) e v5 (`@mui/m
 | Docker | Docker Desktop **em execução** (engine "Running") | Docker Engine com plugin Compose v2 >= 2.20 |
 | Permissão | Usuário comum | Usuário no grupo `docker` (o setup não usa `sudo`) |
 | Git | Git para Windows | Git |
-| Node | Opcional (>= 18). Sem Node, o setup roda num container `node:20-alpine` | Opcional (>= 18), pelo mesmo motivo |
+| Node | **Obrigatório (>= 18) no PATH.** Sem ele, o `setup.cmd` para com mensagem. Alternativa: `setup.sh` pelo Git Bash ou WSL | Opcional (>= 18). Sem Node, o `setup.sh` roda o setup num container `node:20-alpine` |
 | Memória | Sem mínimo medido pelo projeto. A primeira subida (build do frontend e migrations) é a mais pesada | Idem |
 
 Portas usadas no host: **8081** (backend) e **3001** (frontend). Postgres, Redis e WAHA não
@@ -135,8 +135,11 @@ publicam porta: ficam só na rede do Compose.
 
 4. Responda às perguntas. Ao final, acesse http://localhost:3001.
 
-Duplo clique em `setup.cmd` também funciona: a janela fica aberta no fim, mostrando o código
-de saída. Não rode o `.cmd` no Git Bash: use `./setup.sh` lá.
+Duplo clique em `setup.cmd` também funciona: sem argumentos, num terminal, o setup espera Enter no
+fim, para a janela não fechar antes da mensagem. Não rode o `.cmd` no Git Bash: use `./setup.sh` lá.
+
+`setup.cmd` é só um atalho para `node setup.js`: não tem lógica própria. Os argumentos são repassados
+ao `setup.js`, que aceita só as opções listadas abaixo e recusa as demais.
 
 ### Linux
 
@@ -212,6 +215,7 @@ que o compose injeta em postgres/redis/waha). Antes de sobrescrever um .env é c
 | `--skip-up` | Só grava os `.env`; não sobe containers nem roda seed |
 | `--create-admin` | Cria um administrador adicional numa instalação existente |
 | `--rename-company` | Renomeia uma empresa existente, pelo id, com confirmação |
+| `--force-project` | Opera um projeto Docker que tem containers de outra pasta (pede `s/N`; sem terminal, a flag basta) |
 | `--help` | Mostra esta ajuda |
 
 O wrapper aceita só essas opções. Argumento desconhecido sai com código 2 e não é exibido.
@@ -567,7 +571,7 @@ Os testes ficam em três lugares:
 
 | Onde | Comando | Observações |
 | --- | --- | --- |
-| Raiz (setup) | `node --test tests/setup.test.js tests/security.test.js tests/compose.test.js tests/policy.test.js tests/admin.test.js tests/guards.test.js tests/company.test.js tests/wrapper.test.js tests/security_input.test.js` | Testes do `setup.js` e dos wrappers. `wrapper.test.js` e parte de `admin.test.js` rodam só no Windows (são pulados em outros sistemas). Não escrevem no repositório: usam cópias temporárias |
+| Raiz (setup) | `node --test tests/admin.test.js tests/company.test.js tests/compose.test.js tests/guards.test.js tests/isolation.test.js tests/policy.test.js tests/project.test.js tests/security.test.js tests/security_input.test.js tests/setup.test.js tests/wrapper.test.js` | Testes do `setup.js` e do wrapper. `tests/_isolate.js` isola o ambiente (projeto `pratichat-test-*`); `isolation.test.js` falha se algum teste puder usar o projeto `pratichat`. `project.test.js` usa `docker` mockado. `wrapper.test.js` roda `setup.cmd --help` só no Windows, sobre uma cópia temporária |
 | Frontend | `cd frontend && npm test` | Vitest (`vitest run`). Hoje cobre tokens de design e `AccessibleIconButton` |
 | Backend | `cd backend && npm test` | Jest. O script `pretest` roda migrations e seeds em `NODE_ENV=test`, então **exige banco PostgreSQL acessível**. Hoje há um spec de utilitários do WAHA |
 
@@ -604,20 +608,56 @@ O lint do backend (`npm run lint`) está quebrado no estado atual. Não use como
 ├── tests/                    Testes do setup e dos wrappers
 ├── .vscode/                  Launch do F5 e runner start-f5.js
 ├── setup.js                  Setup (lógica)
-├── setup.cmd                 Wrapper do Windows
+├── setup.cmd                 Wrapper mínimo do Windows (chama node setup.js)
 ├── setup.sh                  Wrapper do Linux/macOS
 ├── docker-compose.yml        Serviços: postgres, redis, waha, backend, frontend
 ├── .gitattributes            *.cmd em CRLF e *.sh em LF: não converta essas quebras
 └── README.md
 ```
 
+## Duas instalações na mesma máquina (projeto Docker)
+
+O projeto Docker padrão é `pratichat` (volumes `pratichat_*`, containers `pratichat-*-1`). Para uma
+segunda cópia sem mexer na primeira, defina `COMPOSE_PROJECT_NAME` com outro nome, antes de rodar o setup:
+
+```powershell
+$env:COMPOSE_PROJECT_NAME = "pratichat-teste"; node setup.js
+```
+
+```bash
+COMPOSE_PROJECT_NAME=pratichat-teste ./setup.sh
+```
+
+- Vazio ou só espaços = padrão `pratichat`. Use minúsculas, números, `_` e `-`.
+- Todo comando do setup usa `-p <projeto>` explícito. O setup mostra `Projeto Docker: X | Diretório: Y`
+  antes de qualquer ação.
+- Se já existem containers desse projeto criados de OUTRA pasta, o setup recusa (ver "Solução de problemas").
+  `--force-project` libera, com confirmação `s/N`.
+- Não mude `name: pratichat` no `docker-compose.yml`: trocaria os nomes dos volumes e a instalação
+  existente deixaria de achar os dados.
+
+**Modo container (Linux/macOS sem Node):** o `setup.sh` roda o setup num `node:20-alpine` com o repo montado
+**no mesmo caminho do host** (`-v "$DIR:$DIR" -w "$DIR"`). Assim o label `working_dir` dos containers é o
+caminho do host, igual ao da execução nativa: as duas formas enxergam a mesma instalação. No Windows o modo
+container não funciona (o Docker exige caminho absoluto Linux): use Node 18+.
+
+**Instalação do modo container antigo (label `/app`):** instalações criadas quando o repo era montado em
+`/app` têm label `working_dir=/app`. Com terminal, o setup avisa e pede confirmação `s/N`. Sem terminal (ex.: `--non-interactive`)
+ele recusa; use `--force-project`. Confirmar não muda o label: a pergunta volta a cada execução. Para ter o
+label do caminho do host, recrie só os containers com o setup atual (`docker compose -p <projeto> down`, sem
+`-v`, e depois `./setup.sh`): os volumes e os dados ficam.
+
+**Remover pelo Docker Desktop:** ao apagar o projeto pelo Docker Desktop, **não marque os volumes** se
+quiser manter a instalação. Os dados ficam em `<projeto>_postgres-data` e demais volumes; `./setup.sh`
+(ou `docker compose -p <projeto> up -d`) recria os containers com esses dados.
+
 ## Solução de problemas
 
 ### A janela do `setup.cmd` fecha sozinha
 
-Com duplo clique, a janela fica aberta no fim e mostra `Codigo de saida: N`. Se ela fechar sem
-mostrar isso, rode pelo terminal (`.\setup.cmd`) para ver a saída. Em terminal não há pausa
-por padrão. `SETUP_PAUSE=1` força a pausa; `SETUP_NO_PAUSE=1` a desliga.
+Com duplo clique (sem argumentos), o setup espera Enter no fim. `SETUP_PAUSE=1` força a espera;
+`SETUP_NO_PAUSE=1` a desliga. A pausa não acontece com `--non-interactive` nem com argumentos.
+Limite: o setup não distingue duplo clique de um terminal sem argumentos (no terminal, sobra só um Enter).
 
 ### Docker não responde ("daemon não respondeu")
 
@@ -651,9 +691,16 @@ recriam tudo. Não faça isso com dados.
 
 ### Senha visível ao digitar
 
-Modo container (sem Node 18+ no host): o wrapper usa `docker run -i` sem `-t`, então a senha
-aparece na tela. O setup avisa antes do primeiro prompt de senha. Para evitar: instale o Node 18+
-no host (a digitação fica oculta) ou use as variáveis `SETUP_ADMIN_*` com `--non-interactive`.
+Com terminal interativo, a senha fica oculta: o `setup.js` não ecoa a digitação, e o `setup.sh` em modo
+container roda com `-it` quando há TTY. Sem TTY (pipe, `docker run -i` sem `-t`, CI), a senha digitada
+aparece na tela e o setup avisa antes do primeiro prompt. Para evitar isso, rode num terminal ou use as
+variáveis `SETUP_ADMIN_*` com `--non-interactive`.
+
+### Erro "o projeto Docker ... já tem containers criados a partir de outro diretório"
+
+O nome do projeto (padrão `pratichat`) já está em uso por containers criados de outra pasta. O setup
+recusa para não mexer na outra instalação. Opções: rode a partir da pasta original; ou use outro nome
+(`COMPOSE_PROJECT_NAME`, abaixo); ou `--force-project` (pede confirmação `s/N`; sem terminal, a flag basta).
 
 ### Build do frontend lento ou com avisos
 

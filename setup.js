@@ -1,13 +1,21 @@
 #!/usr/bin/env node
 'use strict';
 
+// Primeira instrução executável: versão do Node antes de qualquer outra coisa. Este arquivo não usa
+// sintaxe além do ES2019 (sem ?. nem ??, sem class fields), então também é parseado em Node 12+.
+if (Number(process.versions.node.split('.')[0]) < 18) {
+  process.stderr.write(`ERRO: Node ${process.versions.node} é antigo; o setup precisa de Node >= 18.\n`);
+  process.exit(1);
+}
+
 /*
  * setup.js — configuração e subida do PratiChat com Docker.
  *
  * Node puro, sem dependências npm (readline, fs, crypto, child_process, net, http).
  * Lógica única: setup.sh e setup.cmd só detectam o SO e chamam este arquivo.
  *
- * Uso: node setup.js [--edit] [--non-interactive] [--skip-up] [--help]
+ * Uso: node setup.js [--edit] [--non-interactive] [--skip-up] [--create-admin] [--rename-company] [--force-project] [--help]
+ * Projeto Docker: COMPOSE_PROJECT_NAME (padrão pratichat). Todo comando compose usa -p <projeto>.
  */
 
 const fs = require('fs');
@@ -24,8 +32,19 @@ const FILES = {
   frontend: path.join(ROOT, 'frontend', '.env'),
   root: path.join(ROOT, '.env'),
 };
-const PROJECT_NAME = process.env.COMPOSE_PROJECT_NAME || 'pratichat';
+const DEFAULT_PROJECT = 'pratichat';
+// Vazio ou só espaços não conta: cai no padrão. Validação (SetupError) fica em validateProjectName (main).
+const projectFromEnv = (raw) => {
+  const t = raw === undefined || raw === null ? '' : String(raw).trim();
+  return t === '' ? DEFAULT_PROJECT : t;
+};
+const PROJECT_NAME = projectFromEnv(process.env.COMPOSE_PROJECT_NAME);
 const IN_CONTAINER = process.env.SETUP_IN_CONTAINER === '1';
+// Diretório do repo. O label working_dir dos containers é este caminho, tanto na execução nativa quanto no
+// modo container (setup.sh monta o repo no mesmo caminho do host). Por isso HOST_DIR é só o ROOT.
+const HOST_DIR = ROOT;
+// Instalações criadas pelo modo container antigo (repo montado em /app): label working_dir = /app.
+const LEGACY_CONTAINER_DIR = '/app';
 const LEGACY_VOLUME = `${PROJECT_NAME}_postgres-data`;
 // Credenciais do compose antigo (públicas, estavam no git). Reaproveitadas só com volume existente
 // ou por escolha explícita (B3).
@@ -627,7 +646,9 @@ function writeEnvFile(file, oldText, newText) {
   if (newText === oldText) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (oldText !== null) {
-    const bak = backupName(file);
+    // Dois backups no mesmo segundo não podem sobrescrever o primeiro (ele é o conteúdo original).
+    let bak = backupName(file);
+    for (let n = 2; fs.existsSync(bak); n++) bak = `${backupName(file)}-${n}`;
     fs.writeFileSync(bak, oldText, { mode: 0o600 });
     if (process.platform !== 'win32') fs.chmodSync(bak, 0o600);
     chownIfHost(bak);
@@ -691,8 +712,12 @@ function printFilled(values, filled) {
 
 /* ------------------------------------------------------------- processos */
 
+// Todo processo filho passa por SPAWN (testes injetam um mock do docker; ver setSpawnForTest).
+let SPAWN = spawnSync;
+function setSpawnForTest(fn) { SPAWN = fn || spawnSync; }
+
 function run(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, {
+  const r = SPAWN(cmd, args, {
     cwd: ROOT, env: process.env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
     // Filhos nunca leem o stdin do setup: as respostas do usuário (ou do pipe) são deste processo.
     stdio: ['ignore', 'pipe', 'pipe'], ...opts,
@@ -709,7 +734,11 @@ function resolveDocker() {
   return null;
 }
 
-const compose = (args, opts) => run(DOCKER, ['compose', ...args], opts);
+// Único ponto que monta argv do compose: sempre com -p <projeto> explícito (nunca cai no name: do compose.yml).
+function composeArgs(args) {
+  return ['compose', '-p', PROJECT_NAME, ...args];
+}
+const compose = (args, opts) => run(DOCKER, composeArgs(args), opts);
 
 function parseVersion(s) {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(s || '');
@@ -746,6 +775,87 @@ function portOwnedByProject(port) {
   const r = run(DOCKER, ['ps', '--filter', `publish=${port}`, '--format', '{{.Names}}']);
   if (r.status !== 0) return false;
   return r.stdout.split(/\r?\n/).some((n) => n.trim().startsWith(`${PROJECT_NAME}-`));
+}
+
+function validateProjectName(name) {
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) {
+    throw new SetupError(`COMPOSE_PROJECT_NAME inválido: "${name.slice(0, 40)}". Use minúsculas, números, _ ou -, começando por letra ou número.`);
+  }
+}
+
+const WORKDIR_LABEL = 'com.docker.compose.project.working_dir';
+
+// Chave comparável de diretório: barras normalizadas, sem barra final, caixa ignorada no Windows (C:\ = c:\).
+function dirKey(p) {
+  let s = String(p === undefined || p === null ? '' : p).trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  if (s === '') return '';
+  if (process.platform === 'win32' || /^[A-Za-z]:/.test(s)) s = s.toLowerCase();
+  return s;
+}
+
+// Caminho real (resolve 8.3 tipo DANIEL~1 e junções) quando existe; senão o próprio texto.
+function canonDir(p) {
+  try { return fs.realpathSync.native(p); } catch (e) { return p; }
+}
+
+// Diretórios de origem (label do compose) dos containers do projeto, incluindo containers sem label (vazio).
+function projectWorkingDirs(project) {
+  const r = run(DOCKER, ['ps', '-a', '--filter', `label=com.docker.compose.project=${project}`,
+    '--format', `{{.Label "${WORKDIR_LABEL}"}}`]);
+  if (r.status !== 0) {
+    throw new SetupError(`não consegui listar os containers do projeto ${project}: ${(r.stderr || r.stdout || (r.error && r.error.message) || '').trim()}`);
+  }
+  // Sem containers: saída vazia. Um container sem label: uma linha vazia (não pode sumir da contagem).
+  if (r.stdout === '') return [];
+  return r.stdout.replace(/\r?\n$/, '').split(/\r?\n/).map((s) => s.trim());
+}
+
+// Recusa rodar um projeto que já tem containers criados a partir de OUTRO diretório (outra instalação).
+// Só --force-project libera, com confirmação s/N no terminal (sem terminal, a flag basta, com aviso).
+// Regras:
+// - label igual ao diretório atual => ok.
+// - label em outro caminho => recusa (outra instalação), salvo --force-project.
+// - label /app e inContainer => instalação do modo container antigo (legado): terminal pede s/N;
+//   sem terminal recusa, salvo --force-project.
+async function checkProjectOwner({ hostDir, inContainer = false, force = false, io = null }) {
+  const dirs = projectWorkingDirs(PROJECT_NAME);
+  if (dirs.length === 0) return { status: 'livre' };
+  const here = dirKey(canonDir(hostDir));
+  const others = [...new Set(dirs.filter((d) => dirKey(canonDir(d)) !== here))];
+  if (others.length === 0) return { status: 'mesmo-diretorio' };
+  const legacyKey = dirKey(LEGACY_CONTAINER_DIR);
+  const legacy = inContainer ? others.filter((d) => dirKey(d) === legacyKey) : [];
+  const foreign = others.filter((d) => !legacy.includes(d));
+  const lista = others.map((d) => `  - ${d || '(sem diretório registrado)'}`).join('\n');
+  const interactive = !!(io && io.interactive);
+
+  if (foreign.length > 0 && !force) {
+    throw new SetupError([
+      `o projeto Docker "${PROJECT_NAME}" já tem containers criados a partir de outro diretório:`,
+      lista,
+      `Diretório atual: ${hostDir}`,
+      'Outra instalação usa este nome: rodar aqui mexeria nela. Nada foi alterado.',
+      'Opções: rode a partir da pasta original; ou defina COMPOSE_PROJECT_NAME com outro nome;',
+      'ou use --force-project (pede confirmação s/N).',
+    ].join('\n'));
+  }
+  if (legacy.length > 0 && !force && !interactive) {
+    throw new SetupError([
+      `o projeto Docker "${PROJECT_NAME}" foi criado pelo modo container antigo (diretório do repo: /app).`,
+      `Diretório atual: ${hostDir}`,
+      'Rodar sem terminal exige confirmação explícita: use --force-project. Nada foi alterado.',
+    ].join('\n'));
+  }
+  if (interactive) {
+    if (legacy.length > 0) out(`AVISO: instalação do modo container antigo (label working_dir=/app). Será operada a partir de ${hostDir}.`);
+    if (foreign.length > 0) out(`ATENÇÃO: o projeto "${PROJECT_NAME}" pertence a outro diretório:\n${lista}`);
+    if (!(await io.yesNo('Continuar operando esse projeto a partir deste diretório? (s/N)'))) {
+      throw new SetupError('cancelado. Nada foi alterado.');
+    }
+    return { status: force ? 'forcado' : 'confirmado', others, legacy: legacy.length > 0 };
+  }
+  out(`AVISO: --force-project sem terminal: operando o projeto "${PROJECT_NAME}" de outro diretório:\n${lista}`);
+  return { status: 'forcado', others, legacy: legacy.length > 0 };
 }
 
 function httpStatus(url) {
@@ -815,7 +925,7 @@ function checkExternalDb(values) {
 // Modo externo: para o postgres embutido (sem remover o volume).
 function stopEmbeddedDb() {
   out('Modo externo: parando o postgres embutido (docker compose stop postgres). O volume postgres-data é MANTIDO; nada é apagado.');
-  const r = run(DOCKER, ['compose', '--profile', 'embedded-db', 'stop', 'postgres']);
+  const r = run(DOCKER, composeArgs(['--profile', 'embedded-db', 'stop', 'postgres']));
   if (r.status !== 0) out(`Aviso: não consegui parar o postgres (talvez não esteja rodando): ${(r.stderr || r.stdout).trim()}`);
 }
 
@@ -1049,7 +1159,7 @@ function seedInvocation(admin, companyName = COMPANY_DEFAULT) {
     env.SEED_ADMIN_EMAIL = admin.email;
     env.SEED_ADMIN_PASSWORD = admin.password;
   }
-  const args = ['compose', 'exec', '-T', ...SEED_ENV_NAMES.flatMap((n) => ['-e', n]), 'backend', 'npm', 'run', 'db:seed'];
+  const args = composeArgs(['exec', '-T', ...SEED_ENV_NAMES.flatMap((n) => ['-e', n]), 'backend', 'npm', 'run', 'db:seed']);
   return { args, env };
 }
 
@@ -1061,16 +1171,16 @@ function createAdminInvocation(a) {
     CREATE_ADMIN_COMPANY_ID: String(a.companyId),
     CREATE_ADMIN_SUPER: a.super ? 'true' : 'false',
   };
-  const args = ['compose', 'exec', '-T', ...CREATE_ADMIN_ENV_NAMES.flatMap((n) => ['-e', n]),
-    'backend', 'node', 'dist/scripts/setupAdmin.js'];
+  const args = composeArgs(['exec', '-T', ...CREATE_ADMIN_ENV_NAMES.flatMap((n) => ['-e', n]),
+    'backend', 'node', 'dist/scripts/setupAdmin.js']);
   return { args, env: { ...process.env, ...extra } };
 }
 
 // Lista as empresas pelo próprio backend (mesmo banco, embutido ou externo). Sem psql e sem aspas no argv:
 // aspas duplas em argumento derrubavam o processo pai no spawn do docker compose.
 function listCompanies() {
-  const inv = { args: ['compose', 'exec', '-T', '-e', 'CREATE_ADMIN_LIST', 'backend', 'node', 'dist/scripts/setupAdmin.js'] };
-  const r = compose(inv.args.slice(1), { env: { ...process.env, CREATE_ADMIN_LIST: '1' } });
+  const r = compose(['exec', '-T', '-e', 'CREATE_ADMIN_LIST', 'backend', 'node', 'dist/scripts/setupAdmin.js'],
+    { env: { ...process.env, CREATE_ADMIN_LIST: '1' } });
   if (r.status !== 0) throw new SetupError(`não consegui listar as empresas (o backend está em execução?): ${(r.stderr || r.stdout).trim()}`);
   return r.stdout.split(/\r?\n/).filter((l) => /^\d+\|/.test(l)).map((line) => {
     const [id, ...rest] = line.split('|');
@@ -1111,7 +1221,7 @@ async function runCreateAdmin(io, values) {
     };
   }
   const inv = createAdminInvocation(a);
-  const r = spawnSync(DOCKER, inv.args, { cwd: ROOT, env: inv.env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const r = SPAWN(DOCKER, inv.args, { cwd: ROOT, env: inv.env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   if (r.stdout && r.stdout.trim()) out(r.stdout.trim());
   if (r.stderr && r.stderr.trim()) err(r.stderr.trim());
   if (r.status === 0) {
@@ -1173,13 +1283,14 @@ async function runRenameCompany(io, deps = {}) {
 }
 
 function parseArgs(argv) {
-  const o = { edit: false, nonInteractive: false, skipUp: false, createAdmin: false, renameCompany: false, help: false, unknown: [] };
+  const o = { edit: false, nonInteractive: false, skipUp: false, createAdmin: false, renameCompany: false, forceProject: false, help: false, unknown: [] };
   for (const a of argv) {
     if (a === '--edit') o.edit = true;
     else if (a === '--non-interactive') o.nonInteractive = true;
     else if (a === '--skip-up') o.skipUp = true;
     else if (a === '--create-admin') o.createAdmin = true;
     else if (a === '--rename-company') o.renameCompany = true;
+    else if (a === '--force-project') o.forceProject = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else o.unknown.push(a);
   }
@@ -1203,7 +1314,18 @@ Opções:
                      usa admin@admin.com / 123456 (senha pública, com aviso). SETUP_COMPANY_NAME e
                      SETUP_ADMIN_NAME são opcionais.
   --rename-company   renomeia uma empresa existente (lista, pede o id e o novo nome, confirma). Só interativo.
+  --force-project    permite operar um projeto Docker que já tem containers criados em OUTRO diretório
+                     (pede confirmação s/N; sem terminal, a flag basta, com aviso).
   --help             mostra esta ajuda
+
+Windows: sem argumentos, o setup aguarda Enter no fim (duplo clique não fecha a janela). SETUP_NO_PAUSE=1 desliga; SETUP_PAUSE=1 força.
+
+Projeto Docker: por padrão "pratichat". Para instalar uma segunda cópia sem mexer na primeira, defina
+COMPOSE_PROJECT_NAME (ex.: set COMPOSE_PROJECT_NAME=pratichat-teste no Windows; export no Linux/macOS).
+Vazio ou só espaços = padrão. O setup mostra "Projeto Docker: X | Diretório: Y" antes de qualquer ação e
+recusa um projeto que já tem containers de outra pasta (ver --force-project).
+Ao remover o projeto pelo Docker Desktop, NÃO marque os volumes se quiser manter a instalação: os dados
+ficam nos volumes (<projeto>_postgres-data etc.) e ./setup.sh (ou docker compose -p <projeto> up -d) recria os containers.
 
 Arquivos: backend/.env (fonte), frontend/.env e .env (raiz: derivado, 600, com as credenciais
 que o compose injeta em postgres/redis/waha). Antes de sobrescrever um .env é criado <arquivo>.bak-<data>.`;
@@ -1252,7 +1374,7 @@ function defaultDeps() {
     checkExternalDb,
     stopEmbeddedDb,
     composeConfig: () => compose(['config', '-q']),
-    composeUp: () => spawnSync(DOCKER, ['compose', 'up', '--build', '-d'], { cwd: ROOT, env: process.env, stdio: ['ignore', 'inherit', 'inherit'] }).status === 0,
+    composeUp: () => SPAWN(DOCKER, composeArgs(['up', '--build', '-d']), { cwd: ROOT, env: process.env, stdio: ['ignore', 'inherit', 'inherit'] }).status === 0,
     waitBackend,
   };
 }
@@ -1306,7 +1428,7 @@ async function bringUp(io, values, prevMode, deps = defaultDeps()) {
       const admin = await chooseAdmin(io, company);
       const inv = seedInvocation(admin, company);
       out('Banco vazio: executando seed (npm run db:seed)...');
-      const seed = spawnSync(DOCKER, inv.args, { cwd: ROOT, env: inv.env, stdio: ['ignore', 'inherit', 'inherit'] });
+      const seed = SPAWN(DOCKER, inv.args, { cwd: ROOT, env: inv.env, stdio: ['ignore', 'inherit', 'inherit'] });
       if (seed.status !== 0) { out('Seed falhou. Veja a saída acima.'); return 1; }
       RESULT.seeded = true;
       RESULT.admin = admin ? { email: admin.email, custom: true } : { email: ADMIN_DEFAULT.email, custom: false };
@@ -1393,7 +1515,8 @@ async function main(argv) {
   if (io) io.interactive = true;
   try {
     out('PratiChat — setup com Docker');
-    out(`Projeto compose: ${PROJECT_NAME}${IN_CONTAINER ? ' (executando dentro de container)' : ''}`);
+    out(`Projeto Docker: ${PROJECT_NAME} | Diretório: ${HOST_DIR}${IN_CONTAINER ? ' (executando dentro de container)' : ''}`);
+    validateProjectName(PROJECT_NAME);
 
     const nodeMajor = Number(process.versions.node.split('.')[0]);
     if (nodeMajor < MIN_NODE_MAJOR) throw new SetupError(`Node ${process.versions.node} é antigo; precisa >= ${MIN_NODE_MAJOR}.`);
@@ -1407,6 +1530,8 @@ async function main(argv) {
     if (daemon.status !== 0) {
       throw new SetupError(`Docker instalado, mas o daemon não respondeu (Docker Desktop parado?): ${(daemon.stderr || daemon.stdout || daemon.error && daemon.error.message || '').trim()}`);
     }
+    // Antes de qualquer escrita ou comando compose: projeto com containers de outra pasta = outra instalação.
+    await checkProjectOwner({ hostDir: HOST_DIR, inContainer: IN_CONTAINER, force: opts.forceProject, io });
     if (opts.createAdmin) {
       if (state.backend.text === null) throw new SetupError('backend/.env não existe: rode ./setup.sh primeiro.');
       const cv = { backend: { ...state.backend.values }, frontend: {}, root: { ...state.root.values } };
@@ -1536,10 +1661,36 @@ function installExitGuard(proc, report) {
   return guard;
 }
 
+// Pausa no fim (janela do duplo clique no Windows fecha sozinha e a mensagem se perde).
+// Só no Windows, sem argumentos, com stdout em terminal, e nunca com --non-interactive.
+// SETUP_NO_PAUSE=1 desliga; SETUP_PAUSE=1 força. Limite conhecido: não distingue duplo clique de um
+// terminal sem argumentos (no terminal fica só um Enter a mais). CMDCMDLINE não chega ao node: não serve.
+function shouldPauseAtEnd({ env, argv, platform, stdoutIsTTY }) {
+  if (env.SETUP_NO_PAUSE) return false;
+  if (parseArgs(argv).nonInteractive) return false;
+  if (env.SETUP_PAUSE === '1') return true;
+  return platform === 'win32' && !!stdoutIsTTY && argv.length === 0;
+}
+
+function pressEnterToClose() {
+  return new Promise((resolve) => {
+    process.stdout.write('\nPressione Enter para fechar...');
+    process.stdin.resume();
+    process.stdin.once('data', () => { process.stdin.pause(); resolve(); });
+  });
+}
+
 if (require.main === module) {
   const guard = installExitGuard(process, (m) => err(m));
-  main(process.argv.slice(2)).then(
-    (code) => guard.settle(code),
+  const argv = process.argv.slice(2);
+  main(argv).then(
+    async (code) => {
+      if (shouldPauseAtEnd({ env: process.env, argv, platform: process.platform, stdoutIsTTY: process.stdout.isTTY })) {
+        // Sem stdin de terminal não há o que esperar (evita pendurar em pipe fechado).
+        if (process.stdin.isTTY) await pressEnterToClose();
+      }
+      guard.settle(code);
+    },
     (e) => { err(`Erro inesperado: ${e && e.stack ? e.stack : e}`); guard.settle(1); },
   );
 }
@@ -1582,6 +1733,19 @@ module.exports = {
   SEED_ENV_NAMES,
   CREATE_ADMIN_ENV_NAMES,
   setDockerForTest: (d) => { DOCKER = d; },
+  setSpawnForTest,
+  shouldPauseAtEnd,
+  projectFromEnv,
+  composeArgs,
+  validateProjectName,
+  projectWorkingDirs,
+  checkProjectOwner,
+  LEGACY_CONTAINER_DIR,
+  dirKey,
+  WORKDIR_LABEL,
+  DEFAULT_PROJECT,
+  PROJECT_NAME,
+  HOST_DIR,
   parseArgs,
   decideSeed,
   shownValue,
