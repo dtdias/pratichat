@@ -202,7 +202,18 @@ Opções:
                      usa admin@admin.com / 123456 (senha pública, com aviso). SETUP_COMPANY_NAME e
                      SETUP_ADMIN_NAME são opcionais.
   --rename-company   renomeia uma empresa existente (lista, pede o id e o novo nome, confirma). Só interativo.
+  --force-project    permite operar um projeto Docker que já tem containers criados em OUTRO diretório
+                     (pede confirmação s/N; sem terminal, a flag basta, com aviso).
   --help             mostra esta ajuda
+
+Windows: sem argumentos, o setup aguarda Enter no fim (duplo clique não fecha a janela). SETUP_NO_PAUSE=1 desliga; SETUP_PAUSE=1 força.
+
+Projeto Docker: por padrão "pratichat". Para instalar uma segunda cópia sem mexer na primeira, defina
+COMPOSE_PROJECT_NAME (ex.: set COMPOSE_PROJECT_NAME=pratichat-teste no Windows; export no Linux/macOS).
+Vazio ou só espaços = padrão. O setup mostra "Projeto Docker: X | Diretório: Y" antes de qualquer ação e
+recusa um projeto que já tem containers de outra pasta (ver --force-project).
+Ao remover o projeto pelo Docker Desktop, NÃO marque os volumes se quiser manter a instalação: os dados
+ficam nos volumes (<projeto>_postgres-data etc.) e ./setup.sh (ou docker compose -p <projeto> up -d) recria os containers.
 
 Arquivos: backend/.env (fonte), frontend/.env e .env (raiz: derivado, 600, com as credenciais
 que o compose injeta em postgres/redis/waha). Antes de sobrescrever um .env é criado <arquivo>.bak-<data>.
