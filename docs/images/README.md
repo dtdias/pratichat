@@ -22,7 +22,8 @@ Capturas, GIFs e vídeos de demonstração, para reuso em documentação e apres
 | `screenshots/atendimentos-mobile-claro.png` | Lista de atendimentos no celular (390 × 844). | 390×844 | — | 67 KB | claro | mobile | 2026-12-16 | `52DE61C0C5D3FE4FC0BE4FB017282F224FCDFA4EED89570E0602EBD7098F19C7` |
 | `screenshots/busca-tickets-claro.png` | Busca de tickets com termo digitado e resultados. | 1440×900 | — | 119 KB | claro | desktop | 2026-12-16 | `6616C30ABFD8A21C53EEED2F4BEA53BDD354443EA8EE30911D9AF093468B0C38` |
 | `screenshots/campanhas-claro.png` | Campanhas em diferentes status: finalizada, em andamento, programada e inativa. | 1440×900 | — | 87 KB | claro | desktop | 2026-12-16 | `6EEAE9ACAE1D7D1B718B68B05ABC0F79EF68EF36801C027B24DADBA5BEC3A464` |
-| `screenshots/chat-interno-claro.png` | Chat interno entre atendentes, com conversa aberta. | 1440×900 | — | 77 KB | claro | desktop | 2026-12-16 | `A24FB03DF1C250047FA9C974D436C3E482FA6988B28CE957ECCAB8D86541743D` |
+| `screenshots/chat-interno-claro.png` | Chat interno entre atendentes, com conversa aberta. | 1440×900 | — | 85 KB | claro | desktop | 2026-12-16 | `743E097FECFB9B60574F1D3B19E01EAC7419E30CA41DCB184920BF3F691B5BAC` |
+| `screenshots/chat-interno-escuro.png` | Chat interno entre atendentes no tema escuro, com conversa aberta. | 1440×900 | — | 98 KB | escuro | desktop | 2026-12-16 | `F8CA610465C210BF883E0FF11B70E14CC39F3C679261938BD65B5A460DCAC283` |
 | `screenshots/conexoes-claro.png` | Conexões do WhatsApp (sessão ativa, com ação de desconectar). | 1440×900 | — | 60 KB | claro | desktop | 2026-12-16 | `1676725D8F4EC3B18C86A8788C85C7DE4393FDB5534F9E61B849B0C5757A912E` |
 | `screenshots/configuracoes-claro.png` | Configurações gerais da empresa (opções de atendimento). | 1440×900 | — | 72 KB | claro | desktop | 2026-12-16 | `67C37DCE300EE9C8D8D49D5369A2C3515970CD6C4D925E17D276868299F29BE8` |
 | `screenshots/contato-detalhes-claro.png` | Conversa com o painel lateral de dados do contato aberto. | 1440×900 | — | 266 KB | claro | desktop | 2026-12-16 | `9EC4AC44B62AA4E32C6EBEC6C3B3F7B97E8EB57B64DC882BD0FFABFDE79C36EA` |
@@ -64,10 +65,10 @@ Capturas, GIFs e vídeos de demonstração, para reuso em documentação e apres
 
 ## Totais
 
-- Screenshots: 24 arquivos, 2.65 MB.
+- Screenshots: 25 arquivos, 2.75 MB.
 - GIFs: 5 arquivos, 7.03 MB.
 - Vídeos: 6 arquivos, 3.26 MB.
-- Pasta inteira: 12.93 MB.
+- Pasta inteira: 13.04 MB.
 
 ## Limites
 
