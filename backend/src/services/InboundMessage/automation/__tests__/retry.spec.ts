@@ -1,3 +1,4 @@
+jest.mock("../../../../utils/logger", () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } }));
 import Queue from "../../../../models/Queue";
 import QueueOption from "../../../../models/QueueOption";
 import Setting from "../../../../models/Setting";

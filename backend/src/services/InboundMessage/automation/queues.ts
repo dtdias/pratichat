@@ -16,7 +16,8 @@ import ShowWhatsAppService from "../../WhatsappService/ShowWhatsAppService";
 import ShowQueueIntegrationService from "../../QueueIntegrationServices/ShowQueueIntegrationService";
 import { InboundMessage } from "../types";
 import { chatbotMenuText, LRM, queueMenuText, queueOutOfHoursMessage } from "./menus";
-import { runIntegration } from "./integrations";
+import { buildBotContext, runIntegrationBot, runPromptBot } from "../bots/dispatch";
+import { BotContext } from "../bots/types";
 import { runStep, StepStore } from "./steps";
 
 /** Contexto de uma mensagem recebida na automação. `steps` guarda o progresso (retry seguro). */
@@ -46,16 +47,39 @@ const queueOptionsOrder: [string, string][] = [
 /** Integração da fila/conexão: dispara e marca o ticket (useIntegration). */
 const runQueueIntegration = async (ctx: AutomationContext, ticket: Ticket, integrationId: number): Promise<void> => {
   const integration = await ShowQueueIntegrationService(integrationId, ctx.companyId);
-  const contact = ticket.contact;
-  await runIntegration(
-    integration,
-    ctx.msg,
-    { id: ticket.id, status: ticket.status, queueId: ticket.queueId, userId: ticket.userId },
-    { id: contact.id, name: contact.name, number: contact.number, isGroup: contact.isGroup ?? ticket.isGroup },
-    ctx.whatsapp.id
-  );
+  await runIntegrationBot(botContextOf(ctx, ticket), integration as any);
   await ticket.update({ useIntegration: true, integrationId: integration.id });
 };
+
+/**
+ * Fila com prompt da OpenAI. Duas etapas: "queue_prompt_bind" (o ticket fica com o bot: promptId e
+ * useIntegration, uma vez só, para uma transferência feita depois não ser desfeita por um retry) e a
+ * resposta, que tem retomada própria pelos marcadores dos bots.
+ */
+const runQueuePrompt = async (ctx: AutomationContext, promptId: number): Promise<void> => {
+  await runStep(ctx.steps, "queue_prompt_bind", async () => {
+    const fresh = await ShowTicketService(ctx.ticketId, ctx.companyId);
+    await fresh.update({ useIntegration: true, promptId });
+  });
+  const fresh = await ShowTicketService(ctx.ticketId, ctx.companyId);
+  await runPromptBot(botContextOf(ctx, fresh), promptId);
+};
+
+/** Contexto dos bots (typebot/OpenAI/N8N) a partir do contexto da automação. */
+export const botContextOf = (ctx: AutomationContext, ticket: Ticket): BotContext =>
+  buildBotContext({
+    companyId: ctx.companyId,
+    whatsapp: ctx.whatsapp,
+    ticket,
+    msg: ctx.msg,
+    contact: {
+      id: ticket.contact.id,
+      name: ticket.contact.name,
+      number: ticket.contact.number,
+      isGroup: ticket.contact.isGroup ?? ticket.isGroup
+    },
+    steps: ctx.steps
+  });
 
 /**
  * Menu de filas (verifyQueue do legado, só modo texto). Cada efeito é uma etapa com marcador:
@@ -93,7 +117,11 @@ export const verifyQueue = async (ctx: AutomationContext): Promise<void> => {
         await runQueueIntegration(ctx, await ShowTicketService(ctx.ticketId, companyId), first.integrationId);
       });
     }
-    // TODO(3): promptId (OpenAI) da fila
+    if (canAct && first.promptId != null) {
+      await runStep(steps, "queue_prompt", async () => {
+        await runQueuePrompt(ctx, first.promptId);
+      });
+    }
     return;
   }
 
@@ -137,7 +165,11 @@ export const verifyQueue = async (ctx: AutomationContext): Promise<void> => {
           await runQueueIntegration(ctx, await ShowTicketService(ctx.ticketId, companyId), chosen.integrationId);
         });
       }
-      // TODO(3): promptId (OpenAI) da fila escolhida
+      if (canAct && chosen.promptId != null) {
+        await runStep(steps, "queue_prompt", async () => {
+          await runQueuePrompt(ctx, chosen.promptId);
+        });
+      }
       if (chosen.greetingMessage) {
         await runStep(steps, "queue_greeting", async () => {
           await sendToTicket(companyId, ticket.id, `${LRM}${chosen.greetingMessage}`);

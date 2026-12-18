@@ -1,3 +1,4 @@
+jest.mock("../../../../utils/logger", () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } }));
 import ShowTicketService from "../../../TicketServices/ShowTicketService";
 import FindOrCreateATicketTrakingService from "../../../TicketServices/FindOrCreateATicketTrakingService";
 import ShowWhatsAppService from "../../../WhatsappService/ShowWhatsAppService";
@@ -5,7 +6,7 @@ import ShowQueueIntegrationService from "../../../QueueIntegrationServices/ShowQ
 import { processInboundAutomation } from "../index";
 import * as queues from "../queues";
 import { handleRatingReply, isRatingPending } from "../rating";
-import { runIntegration } from "../integrations";
+import { runIntegrationBot } from "../../bots/dispatch";
 import { LRM } from "../menus";
 
 jest.mock("../../../TicketServices/ShowTicketService", () => ({ __esModule: true, default: jest.fn() }));
@@ -13,6 +14,7 @@ jest.mock("../../../TicketServices/FindOrCreateATicketTrakingService", () => ({ 
 jest.mock("../../../WhatsappService/ShowWhatsAppService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../QueueIntegrationServices/ShowQueueIntegrationService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../queues", () => ({
+  botContextOf: (c: any, t: any) => ({ ticket: t, msg: c.msg }),
   claimWindow: jest.fn(),
   companyOutOfHoursMessage: jest.fn(),
   queueOutOfHoursFor: jest.fn(),
@@ -23,6 +25,16 @@ jest.mock("../queues", () => ({
 }));
 jest.mock("../rating", () => ({ handleRatingReply: jest.fn(), isRatingPending: jest.fn() }));
 jest.mock("../integrations", () => ({ runIntegration: jest.fn() }));
+// bots (OpenAI/Typebot) substituídos: este teste cobre o orquestrador, não os bots
+jest.mock("../../bots/dispatch", () => ({
+  buildBotContext: (p: any) => ({ ...p, sender: {} }),
+  runIntegrationBot: jest.fn(),
+  runPromptBot: jest.fn(),
+  promptInProgress: async (steps: any) => {
+    const raw = await steps.done("openai_reply");
+    return raw === null ? null : JSON.parse(raw).promptId ?? null;
+  }
+}));
 // cache em memória para os marcadores de etapa (sem jest.fn: resetAllMocks não derruba)
 const mockStore = new Map<string, string>();
 jest.mock("../../../../libs/cache", () => ({
@@ -92,7 +104,7 @@ beforeEach(() => {
   q.verifyQueue.mockResolvedValue(undefined);
   q.handleChatbot.mockResolvedValue(undefined);
   q.sendToTicket.mockResolvedValue(undefined);
-  (runIntegration as unknown as jest.Mock).mockResolvedValue(false);
+  (runIntegrationBot as unknown as jest.Mock).mockResolvedValue(false);
   mIntegration.mockResolvedValue({ id: 5, type: "n8n", urlN8N: "http://x" });
 });
 
@@ -208,7 +220,7 @@ describe("processInboundAutomation: ordem e regras do legado", () => {
     mWA.mockResolvedValue(waWith({ integrationId: 5 }));
     ticket.chatbot = true;
     expect(await run("oi")).toEqual({ status: "integration" });
-    expect(runIntegration).toHaveBeenCalledTimes(1);
+    expect(runIntegrationBot).toHaveBeenCalledTimes(1);
     expect(q.verifyQueue).not.toHaveBeenCalled();
   });
 
@@ -217,7 +229,7 @@ describe("processInboundAutomation: ordem e regras do legado", () => {
     ticket.useIntegration = true;
     ticket.integrationId = 5;
     expect(await run("quero falar com alguém")).toEqual({ status: "integration" });
-    expect(runIntegration).toHaveBeenCalledTimes(1);
+    expect(runIntegrationBot).toHaveBeenCalledTimes(1);
     expect(q.handleChatbot).not.toHaveBeenCalled();
   });
 

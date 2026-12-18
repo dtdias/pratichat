@@ -7,9 +7,10 @@ import Whatsapp from "../../../models/Whatsapp";
 import { cacheLayer } from "../../../libs/cache";
 import { InboundMessage } from "../types";
 import { handleRatingReply, isRatingPending } from "./rating";
-import { runIntegration } from "./integrations";
+import { promptInProgress, runIntegrationBot, runPromptBot } from "../bots/dispatch";
 import {
   AutomationContext,
+  botContextOf,
   claimWindow,
   companyOutOfHoursMessage,
   handleChatbot,
@@ -51,6 +52,7 @@ export type AutomationStatus =
   | "out_of_hours"
   | "out_of_hours_debounced"
   | "integration"
+  | "openai"
   | "greeting"
   | "chatbot"
   | "none";
@@ -115,6 +117,16 @@ export const processInboundAutomation = async (params: {
     return { status: "reset_to_menu" };
   }
 
+  // 1b. resposta da OpenAI já iniciada nesta mensagem (retry): continua pelos marcadores dos bots, sem
+  // depender de 5b/6b/fila (a transferência pode ter mudado essas condições)
+  const resumePrompt = await promptInProgress(steps);
+  if (resumePrompt !== null) {
+    await runPromptBot(botContextOf(ctx, ticket), resumePrompt);
+    // conexão ou ticket com prompt: terminal. Escolha de fila desta mensagem: segue o fluxo normal
+    // (saudação da fila etc.); o queue_choice e os marcadores impedem repetir o que já saiu.
+    if ((await steps.done("queue_choice")) === null) return { status: "openai" };
+  }
+
   // 2. avaliação do atendimento (terminal: uma vez consumida, a mensagem não segue o fluxo)
   if ((await steps.done("rating")) !== null) return { status: "rating" };
   const tracking = await FindOrCreateATicketTrakingService({ ticketId, companyId, whatsappId });
@@ -133,14 +145,6 @@ export const processInboundAutomation = async (params: {
     if (message) return sendOutOfHours(message, "");
   }
 
-  const contactOf = (t: Ticket) => ({
-    id: t.contact.id,
-    name: t.contact.name,
-    number: t.contact.number,
-    isGroup: t.contact.isGroup ?? t.isGroup
-  });
-  const ticketOf = (t: Ticket) => ({ id: t.id, status: t.status, queueId: t.queueId, userId: t.userId });
-
   // a escolha de fila desta mensagem já foi aplicada (agora ou num retry): ver passos 6 e 7
   const queueChoiceDone = (await steps.done("queue_choice")) !== null;
 
@@ -155,9 +159,17 @@ export const processInboundAutomation = async (params: {
   ) {
     await runStep(steps, "integration_conn", async () => {
       const integration = await ShowQueueIntegrationService(whatsapp.integrationId as number, companyId);
-      await runIntegration(integration, msg, ticketOf(ticket), contactOf(ticket), whatsappId);
+      await runIntegrationBot(botContextOf(ctx, ticket), integration as any);
     });
     return { status: "integration" };
+  }
+
+  // 5b. OpenAI da conexão (ticket sem fila e sem atendente): responde no lugar do menu
+  if (whatsapp.promptId != null && ticket.queueId == null && !ticket.userId && !msg.isGroup) {
+    await runStep(steps, "openai_conn", async () => {
+      await runPromptBot(botContextOf(ctx, ticket), whatsapp.promptId as number);
+    });
+    return { status: "openai" };
   }
 
   // 6. integração ativa no ticket, de MENSAGENS ANTERIORES. Se a escolha de fila desta mensagem já foi
@@ -172,9 +184,18 @@ export const processInboundAutomation = async (params: {
   ) {
     await runStep(steps, "integration_ticket", async () => {
       const integration = await ShowQueueIntegrationService(ticket.integrationId as number, companyId);
-      await runIntegration(integration, msg, ticketOf(ticket), contactOf(ticket), whatsappId);
+      await runIntegrationBot(botContextOf(ctx, ticket), integration as any);
     });
     return { status: "integration" };
+  }
+
+  // 6b. OpenAI da fila (ticket com prompt ativo de mensagens anteriores; a escolha desta mensagem já
+  // foi respondida no passo 7 via queue_prompt)
+  if (!msg.isGroup && !ticket.userId && ticket.useIntegration && ticket.promptId && ticket.queueId && !queueChoiceDone) {
+    await runStep(steps, "openai_ticket", async () => {
+      await runPromptBot(botContextOf(ctx, ticket), ticket.promptId as number);
+    });
+    return { status: "openai" };
   }
 
   // 7. menu de filas (ticket sem fila) OU, no retry, a escolha desta mensagem já feita: continua a
