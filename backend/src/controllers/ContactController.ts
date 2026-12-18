@@ -9,8 +9,7 @@ import UpdateContactService from "../services/ContactServices/UpdateContactServi
 import DeleteContactService from "../services/ContactServices/DeleteContactService";
 import GetContactService from "../services/ContactServices/GetContactService";
 
-import CheckContactNumber from "../services/WbotServices/CheckNumber";
-import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
+import ResolveContactJid from "../services/WbotServices/ResolveContactJid";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
 import AppError from "../errors/AppError";
 import SimpleListService, {
@@ -86,9 +85,9 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     throw new AppError(err.message);
   }
 
-  await CheckIsValidContact(newContact.number, companyId);
-  const validNumber = await CheckContactNumber(newContact.number, companyId);
-  const number = validNumber.jid.replace(/\D/g, "");
+  // Uma única consulta (WAHA) ou o par legado; reaproveita o JID nas duas etapas
+  const validJid = await ResolveContactJid(newContact.number, companyId);
+  const number = validJid.replace(/\D/g, "");
   newContact.number = number;
 
   /**
@@ -141,9 +140,8 @@ export const update = async (
     throw new AppError(err.message);
   }
 
-  await CheckIsValidContact(contactData.number, companyId);
-  const validNumber = await CheckContactNumber(contactData.number, companyId);
-  const number = validNumber.jid.replace(/\D/g, "");
+  const validJid = await ResolveContactJid(contactData.number, companyId);
+  const number = validJid.replace(/\D/g, "");
   contactData.number = number;
 
   const { contactId } = req.params;

@@ -420,6 +420,9 @@ Principais variáveis do backend (G = gerada pelo setup; A = automática ou fixa
 | `WAHA_WEBHOOK_URL` | `http://backend:8081/webhooks/waha` | A | Callback de eventos WAHA |
 | `WAHA_WEBHOOK_SECRET` | valor secreto | G | Autenticação dos webhooks WAHA |
 | `WAHA_REQUEST_TIMEOUT_MS` | `30000` | A | Timeout das chamadas WAHA |
+| `WAHA_QUERY_TIMEOUT_MS` | `20000` | A | Timeout de consultas WAHA em jobs e importações (acima dos ~10 s que o WAHA leva para responder 422 com sessão caída) |
+| `WAHA_INTERACTIVE_TIMEOUT_MS` | `8000` | A | Timeout das consultas em requests do usuário (criar/editar contato, `/api/messages/send`). Sessão não WORKING responde 503 rápido |
+| `WAHA_CONTACTS_IMPORT_MAX` | `20000` | A | Limite de contatos lidos na importação WAHA; ao atingir, grava aviso no log |
 | `WAHA_DASHBOARD_USERNAME`, `WAHA_DASHBOARD_PASSWORD` | `admin` / valor secreto | A / G | Dashboard do WAHA |
 | `FFMPEG_PATH` | `ffmpeg` | A | Conversão de mídia (instalado na imagem) |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM` | | P (opcional) | SMTP para recuperação de senha |
@@ -442,6 +445,26 @@ prioridade sobre o `backend/.env`, que tem `http://localhost:3000` e
 
 Valores do compose são para desenvolvimento local. Troque senhas, segredos JWT, credenciais de
 e-mail e de integrações antes de qualquer uso fora da máquina local.
+
+## API de envio de mensagens (`POST /api/messages/send`)
+
+Envia mensagem para um número, usando a conexão indicada na rota (`:whatsappId`), não a conexão
+padrão da empresa. Antes de enviar, valida o número e busca a foto de perfil pela mesma conexão.
+
+**Mudança de contrato (WAHA, etapa 1):** a validação passou a usar `checkExists` no WAHA. Os códigos
+de erro são estes:
+
+| Situação | HTTP | Corpo | Observação |
+| --- | --- | --- | --- |
+| Número enviado com sucesso | 200 | `{ "mensagem": "Mensagem enviada" }` | Igual ao anterior |
+| Número inexistente no WhatsApp | 400 | `{ "error": "Não foi possível enviar a mensagem, tente novamente em alguns instantes" }` | Igual ao legado. O código interno `ERR_CHECK_NUMBER` vai só para o log |
+| Sessão da conexão não está conectada (WAHA não WORKING) | 503 | `{ "error": "ERR_WAHA_SESSION_NOT_WORKING" }` | **Novo.** Resposta em até ~8 s. Antes o WAHA não validava e o envio falhava depois |
+| WAHA indisponível ou sem resposta no tempo limite | 503 | `{ "error": "ERR_WAHA_UNAVAILABLE" }` | **Novo.** Igual ao acima |
+
+Para conexões Baileys (legado), o comportamento de validação não mudou.
+
+Criar e editar contato (`/api/contacts`) segue o mesmo princípio: número inexistente responde 400
+`ERR_WAPP_INVALID_CONTACT`. Sessão caída responde 503 `ERR_WAHA_SESSION_NOT_WORKING`.
 
 ## Operação
 

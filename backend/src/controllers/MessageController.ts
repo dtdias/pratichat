@@ -17,10 +17,8 @@ import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessag
 import SendWhatsAppMedia from "../services/WbotServices/SendWhatsAppMedia";
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
-import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
-import { isWahaProvider } from "../services/WahaServices/WahaSessionService";
 type IndexQuery = {
   pageNumber: string;
 };
@@ -123,14 +121,10 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const companyId = whatsapp.companyId;
 
-    const number = String(numberToTest).replace(/\D/g, "");
-    const isWaha = isWahaProvider(whatsapp);
-    const validNumber = isWaha
-      ? number
-      : (await CheckContactNumber(numberToTest, companyId)).jid.replace(/\D/g, "");
-    const profilePicUrl = isWaha
-      ? ""
-      : await GetProfilePicUrl(validNumber, companyId);
+    // Conexão da rota (não a padrão da empresa). Número inexistente: Error("ERR_CHECK_NUMBER"),
+    // que cai no catch abaixo como 400 genérico (igual ao legado). Sessão caída: AppError 503.
+    const validNumber = (await CheckContactNumber(numberToTest, companyId, whatsapp)).jid.replace(/\D/g, "");
+    const profilePicUrl = await GetProfilePicUrl(validNumber, companyId, whatsapp);
     const contactData = {
       name: `${validNumber}`,
       number: validNumber,
@@ -184,6 +178,10 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     return res.send({ mensagem: "Mensagem enviada" });
   } catch (err: any) {
+    // 503 vem da validação WAHA (sessão caída / WAHA indisponível): repassa com status e código
+    if (err instanceof AppError && err.statusCode === 503) {
+      throw err;
+    }
     if (Object.keys(err).length === 0) {
       throw new AppError(
         "Não foi possível enviar a mensagem, tente novamente em alguns instantes"

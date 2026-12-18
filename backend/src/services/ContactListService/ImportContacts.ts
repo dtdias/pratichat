@@ -2,9 +2,8 @@ import { head } from "lodash";
 import XLSX from "xlsx";
 import { has } from "lodash";
 import ContactListItem from "../../models/ContactListItem";
-import CheckContactNumber from "../WbotServices/CheckNumber";
+import { CheckWhatsappNumber } from "../WbotServices/CheckNumber";
 import { logger } from "../../utils/logger";
-// import CheckContactNumber from "../WbotServices/CheckNumber";
 
 export async function ImportContacts(
   contactListId: number,
@@ -64,10 +63,9 @@ export async function ImportContacts(
   if (contactList) {
     for (let newContact of contactList) {
       try {
-        const response = await CheckContactNumber(newContact.number, companyId);
-        newContact.isWhatsappValid = response.exists;
-        const number = response.jid.replace(/\D/g, "");
-        newContact.number = number;
+        const response = await CheckWhatsappNumber(newContact.number, companyId);
+        newContact.isWhatsappValid = response.valid;
+        newContact.number = response.number;
         await newContact.save();
       } catch (e) {
         logger.error(`Número de contato inválido: ${newContact.number}`);
