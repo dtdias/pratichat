@@ -40,6 +40,51 @@ export const shouldIgnoreWebhookStatus = (status: string | undefined, busy: bool
 export const resolveTimeoutStatus = (sessionStatus?: string): "CONNECTED" | "DISCONNECTED" =>
   sessionStatus === "WORKING" ? "CONNECTED" : "DISCONNECTED";
 
+// Resolve uma promessa em no máximo ms; se estourar, devolve null (não lança).
+export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> =>
+  new Promise<T | null>(resolve => {
+    const timer = setTimeout(() => resolve(null), ms);
+    promise.then(
+      value => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      }
+    );
+  });
+
+export type StaleQrOutcome =
+  | { action: "skip" }
+  | { action: "connect" }
+  | { action: "disconnect"; message: string };
+
+// Decide o que fazer quando o monitor de QR termina sem conectar/falhar (timeout ou errors).
+// - monitor substituído/cancelado (token antigo): não grava nada;
+// - banco já fora de qrcode (outra transição ganhou): não grava nada;
+// - WAHA WORKING no getSession final: conecta;
+// - senão: desconecta com QR vazio e uma mensagem para o log (sem segredo).
+export const resolveStaleQrOutcome = (params: {
+  result: WahaQrWatchResult;
+  isActive: boolean;
+  dbStatus?: string;
+  wahaStatus?: string | null;
+}): StaleQrOutcome => {
+  if (!params.isActive) return { action: "skip" };
+  if (params.result !== "timeout" && params.result !== "errors") return { action: "skip" };
+  if (params.dbStatus !== "qrcode") return { action: "skip" };
+  if (params.wahaStatus === "WORKING") return { action: "connect" };
+  return {
+    action: "disconnect",
+    message:
+      params.result === "errors"
+        ? "monitor de QR parou por erros consecutivos ao consultar o WAHA; clique em Novo QR code"
+        : "QR expirou sem leitura no prazo do monitor; clique em Novo QR code"
+  };
+};
+
 export const isWahaNotFound = (error: any): boolean =>
   error?.response?.status === 404;
 
@@ -103,8 +148,26 @@ export class WahaQrMonitors {
       if (token !== null && !this.isCurrent(whatsappId, token)) return;
       await write();
     });
-    this.chains.set(whatsappId, next.catch(() => undefined));
+    const settled = next.catch(() => undefined);
+    this.chains.set(whatsappId, settled);
+    // Sem escritas pendentes, a entrada da fila sai do Map (não cresce com o tempo).
+    void settled.then(() => {
+      if (this.chains.get(whatsappId) === settled) this.chains.delete(whatsappId);
+    });
     return next;
+  }
+
+  // Entradas de fila ativas (para testes e diagnóstico).
+  get pendingChains(): number {
+    return this.chains.size;
+  }
+
+  // Delete da conexão: cancela o monitor e libera transição/monitor vivo. A geração fica
+  // (um inteiro por conexão): apagá-la poderia reaproveitar um token ainda vivo.
+  forget(whatsappId: number): void {
+    this.cancel(whatsappId);
+    this.transitions.delete(whatsappId);
+    this.live.delete(whatsappId);
   }
 }
 
