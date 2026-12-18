@@ -7,7 +7,7 @@ import CreateOrUpdateContactService from "../../ContactServices/CreateOrUpdateCo
 import FindOrCreateTicketService from "../../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../../MessageServices/CreateMessageService";
 import ShowTicketService from "../../TicketServices/ShowTicketService";
-import { processWahaInboundAutomation } from "../../TicketServices/WahaInboundAutomationService";
+import { processInboundAutomation } from "../automation";
 import { WhatsAppGateway } from "../../WhatsAppGateway";
 import { closeTicketOnCampaignMarker, confirmCampaignReply } from "../../CampaignService/campaignReply";
 import { handleInboundCall, processInboundMessage } from "../InboundMessageService";
@@ -31,7 +31,7 @@ jest.mock("../../ContactServices/CreateOrUpdateContactService", () => ({ __esMod
 jest.mock("../../TicketServices/FindOrCreateTicketService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../MessageServices/CreateMessageService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../TicketServices/ShowTicketService", () => ({ __esModule: true, default: jest.fn() }));
-jest.mock("../../TicketServices/WahaInboundAutomationService", () => ({ processWahaInboundAutomation: jest.fn() }));
+jest.mock("../automation", () => ({ processInboundAutomation: jest.fn() }));
 jest.mock("../../WhatsAppGateway", () => {
   class WhatsAppGatewayError extends Error {
     code: string;
@@ -102,7 +102,7 @@ beforeEach(() => {
     return {};
   });
   m(confirmCampaignReply).mockReset().mockResolvedValue(undefined);
-  m(processWahaInboundAutomation).mockReset().mockResolvedValue(undefined);
+  m(processInboundAutomation).mockReset().mockResolvedValue(undefined);
   ticket.update.mockClear();
 });
 
@@ -117,7 +117,7 @@ describe("idempotência: retry com a mensagem já criada", () => {
     // 1ª tentativa: mensagem criada e não lidas = 1; campanha falhou; automação não rodou
     expect(CreateMessageService).toHaveBeenCalledTimes(1);
     expect(store.get("contacts:5:unreads")).toBe("1");
-    expect(processWahaInboundAutomation).not.toHaveBeenCalled();
+    expect(processInboundAutomation).not.toHaveBeenCalled();
 
     // 2ª tentativa (retry): mensagem já existe; completa campanha e automação; não cria de novo
     const r = await processInboundMessage(whatsapp, inbound());
@@ -128,7 +128,7 @@ describe("idempotência: retry com a mensagem já criada", () => {
     expect(unreadWrites()).toHaveLength(1);
     expect(store.get("contacts:5:unreads")).toBe("1");
     expect(confirmCampaignReply).toHaveBeenCalledTimes(2);
-    expect(processWahaInboundAutomation).toHaveBeenCalledTimes(1);
+    expect(processInboundAutomation).toHaveBeenCalledTimes(1);
   });
 
   it("falha antes da criação: o retry conta a não lida exatamente uma vez", async () => {
@@ -147,13 +147,13 @@ describe("idempotência: retry com a mensagem já criada", () => {
 
   it("mensagem já concluída (todos os efeitos marcados): nova entrega não repete efeito nem conta de novo", async () => {
     await processInboundMessage(whatsapp, inbound());
-    const before = { campaign: m(confirmCampaignReply).mock.calls.length, automation: m(processWahaInboundAutomation).mock.calls.length, unread: unreadWrites().length };
+    const before = { campaign: m(confirmCampaignReply).mock.calls.length, automation: m(processInboundAutomation).mock.calls.length, unread: unreadWrites().length };
 
     const r = await processInboundMessage(whatsapp, inbound());
 
     expect(r).toMatchObject({ status: "skipped", reason: "duplicate" });
     expect(m(confirmCampaignReply).mock.calls.length).toBe(before.campaign);
-    expect(m(processWahaInboundAutomation).mock.calls.length).toBe(before.automation);
+    expect(m(processInboundAutomation).mock.calls.length).toBe(before.automation);
     expect(unreadWrites().length).toBe(before.unread);
     expect(store.get("contacts:5:unreads")).toBe("1");
   });
@@ -163,7 +163,8 @@ describe("idempotência: retry com a mensagem já criada", () => {
     await processInboundMessage(whatsapp, inbound({ fromMe: true, chatId: "5511999990000@c.us", body: "ok" }));
     expect(store.get("contacts:5:unreads")).toBe("0");
     expect(ticket.update).toHaveBeenCalledWith({ fromMe: true });
-    expect(processWahaInboundAutomation).not.toHaveBeenCalled();
+    // o pipeline delega a automação também para fromMe (o orquestrador só reage a "#" do atendente)
+    expect((processInboundAutomation as unknown as jest.Mock).mock.calls.filter(c => !c[0].msg.fromMe)).toHaveLength(0);
   });
 });
 
@@ -193,7 +194,7 @@ describe("eco de mensagem enviada pelo próprio sistema (ramo existente)", () =>
     expect(closeTicketOnCampaignMarker).toHaveBeenCalledWith("MSG-ECHO", "‌mensagem de campanha", 4);
     expect(ticket.update).toHaveBeenCalledWith({ fromMe: true });
     expect(store.get("contacts:5:unreads")).toBe("0");
-    expect(processWahaInboundAutomation).not.toHaveBeenCalled();
+    expect((processInboundAutomation as unknown as jest.Mock).mock.calls.filter(c => !c[0].msg.fromMe)).toHaveLength(0);
     expect(confirmCampaignReply).not.toHaveBeenCalled();
   });
 

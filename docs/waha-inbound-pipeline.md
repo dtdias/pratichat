@@ -75,6 +75,8 @@ Esta mudança toca `WahaUtils.ts` e o fluxo de sessão. Não foi feita nesta eta
 | `WAHA_CONNECTION_NEGATIVE_TTL_MS` | 5000 | Cache negativo de sessão desconhecida |
 | `WAHA_INBOUND_LOCK_MS` | 120000 | Lock do job (renovado pelo Bull enquanto o worker vive) |
 | `WAHA_INBOUND_MAX_STALLED` | 1 | Estagnações toleradas antes de falhar o job |
+| `WAHA_OUT_OF_HOURS_WINDOW_MS` | 3000 | Janela do aviso de fora do expediente (1 por ticket) |
+| `WAHA_INTEGRATION_TIMEOUT_MS` | 10000 | Timeout do POST para N8N/webhook |
 
 ## Classificação de erro (o que é repetido)
 
@@ -98,6 +100,7 @@ Erro do axios carrega `config.headers` (com `X-Api-Key` do WAHA). Por isso:
 - O registro `waha:inbound:failed` grava só o resumo, sem `config` nem `headers`.
 - Teste: `JSON.stringify` e o serializer do pino não contêm a chave de teste.
 - Fora desta etapa e só reportado: `WahaSessionService.ts` manda erro bruto ao Sentry (linhas 163 e 222).
+- Limite de taxa de log de tarefas (`logBackgroundError`): a chave é tarefa + nome do erro + código. Um erro de outro tipo na mesma tarefa não é suprimido pelo primeiro.
 
 Erros **determinísticos** vão direto para falha definitiva (uma tentativa, registro e log): `AppError` de negócio, validação, `unique` e chave estrangeira do Sequelize, payload inválido e bugs (`TypeError`). Repetir não muda o resultado.
 
@@ -126,8 +129,103 @@ Mensagem enviada pelo próprio sistema (saudação, resposta do atendente) é gr
 
 - `fromMe`: atualiza `ticket.fromMe` e zera as não lidas do contato.
 - Marcador de campanha (`‌`): fecha o ticket (`closeTicketOnCampaignMarker`).
-- Não cria a mensagem de novo, não roda a automação legada (só para mensagem recebida) e não confirma campanha.
+- Não cria a mensagem de novo, não roda a automação (só para mensagem recebida) e não confirma campanha.
 - A segunda entrega do mesmo eco não repete o fechamento (marcadores `inbound:done:*`).
+
+## Automação de entrada (2b)
+
+Roda no efeito `automation`, só para mensagem recebida (`fromMe=false`). Módulo: `services/InboundMessage/automation/`. Ordem (igual ao listener do Baileys):
+
+1. `#` (texto inteiro, com espaços aparados): zera fila e chatbot e reenvia o menu de filas.
+2. Avaliação pendente (ticket com usuário e `ratingAt`, atendimento não finalizado): resposta que é só um dígito de 1 a 5 (ver "Avaliação" nas diferenças) grava `UserRating`, envia a mensagem de encerramento e fecha o ticket. Resposta não numérica não é avaliação e segue o fluxo. O pedido de avaliação é enviado pelo fechamento do ticket (`UpdateTicketService`), não aqui.
+3. Expediente da empresa (`scheduleType = company`): mensagem de fora do horário, no máximo 1 por janela de `WAHA_OUT_OF_HOURS_WINDOW_MS` (3 s) por ticket (`SET NX PX` no Redis). Não segue.
+4. Expediente da fila já atribuída (`scheduleType = queue`): mesma regra. Não segue.
+5. Integração da conexão (ticket sem fila, com chatbot ativo): dispara a integração e não segue.
+6. Integração ativa no ticket (`useIntegration`, com fila): a mensagem vai para a integração e não segue (sem menu).
+7. Ticket sem fila em conexão com filas: menu de filas. Marca `chatbotAt` se estiver vazio.
+8. Expediente da fila atribuída agora (mesma regra do passo 4).
+9. Conexão SEM filas: saudação da conexão, uma vez. Não repete se a última mensagem enviada já contém a saudação (regra do legado). Conexão com filas nunca recebe a saudação da conexão.
+10. Chatbot de opções (ticket com fila e `chatbot` ativo): navegação em dois níveis. Opção inválida reenvia o menu do nível atual. `0` volta um nível. A mensagem que escolheu a fila não é lida como opção.
+
+**Só modo texto.** Botões e listas do legado não foram portados (a UI só oferece texto).
+
+**Escolha de fila** (menu): fila com opções entra com `chatbot` ativo, e o chatbot envia o menu no mesmo passo. Fila sem opções envia a saudação da fila. Fila fora do expediente envia a mensagem de expediente com o rodapé "# Voltar ao Menu Principal" e não entra na fila.
+
+**Limite do bot** (`maxUseBotQueues` e `timeUseBotQueues`): mesmo critério do legado, com duas diferenças:
+- A janela é `chatbotAt + N minutos`. O legado usava `setMinutes(getMinutes() + N)`, que conta errado.
+- O contador `Ticket.amountUsedBotQueues` não é incrementado em nenhum lugar do código atual. Como no legado, o limite não dispara na prática (o valor é sempre 0).
+
+**Avaliação e Baileys:** a avaliação do WAHA é a implementação única do pipeline (`automation/rating.ts`). A cópia do listener do Baileys segue como estava (não foi extraída, para não mexer no caminho do Baileys nesta etapa).
+
+### Integrações N8N/webhook: formato novo (breaking)
+
+Antes (Baileys), a integração recebia o `WAMessage` inteiro. No WAHA e no pipeline novo, o POST é o DTO abaixo, com o payload original do WAHA em `raw`.
+
+| Campo | Formato novo | Equivalente no Baileys |
+|---|---|---|
+| `id` | id da mensagem | `key.id` |
+| `chatId` | JID do chat (`…@c.us`, `…@g.us`) | `key.remoteJid` |
+| `fromMe` | boolean | `key.fromMe` |
+| `body` | texto ou legenda | `message.conversation` / `extendedTextMessage.text` / legenda |
+| `type` | `mediaType` (`image`, `audio`, `locationMessage`…) ou `chat` | tipo de `message` (`imageMessage`…) |
+| `media` | `{url, mimetype, filename}` ou `null` | `imageMessage`, `audioMessage`… |
+| `quotedId` | id da mensagem citada ou `null` | `contextInfo.stanzaId` |
+| `contact` | `{id, name, number, isGroup}` | `pushName` e JID |
+| `ticket` | `{id, status, queueId, userId}` | (não existia) |
+| `whatsappId` | id da conexão | (não existia) |
+| `timestamp` | epoch em segundos | `messageTimestamp` |
+| `raw` | payload original do WAHA | o `WAMessage` inteiro |
+
+Fluxos N8N existentes precisam ser ajustados: o nó que lia `key`/`message` deve passar a ler `chatId`/`body`/`type`. Para a mesma informação do Baileys, use `raw` com o payload do WAHA.
+
+- Timeout: `WAHA_INTEGRATION_TIMEOUT_MS` (padrão **4 s**). Falha (timeout, 4xx/5xx, rede) vai para o log `waha_integration_failed` com resumo sanitizado, e o pipeline segue.
+- **Decisão de bloqueio do shard:** o POST é feito com `await`, dentro do shard da conversa, para manter a ordem das mensagens do chat. Um destino lento atrasa só o shard dele (1/N dos chats) por no máximo 4 s por mensagem. Não há retry do POST (um POST repetido duplicaria o efeito no destino). A alternativa (disparar sem aguardar, em fila própria) foi descartada: quebraria a ordem entre a integração e as respostas automáticas do próprio pipeline.
+- **Dados sensíveis:** o `raw` (payload original do WAHA) e o `media.url` (URL interna de mídia do WAHA) vão no POST. Eles carregam dados pessoais (número, nome, corpo da mensagem, metadados) e a URL interna. **O destino da integração precisa ser confiável** e estar sob o controle da empresa. Não envie para terceiros sem avaliar isso. A URL de mídia só serve para quem alcança o WAHA interno.
+- Typebot e OpenAI: não portados (etapa 3). Uma fila com integração typebot registra `waha_integration_pending` e não responde no WAHA.
+
+### Remoção do legado do WAHA
+
+- `WahaInboundAutomationService.ts` foi removido. O efeito `automation` (2a) passou a chamar `processInboundAutomation` (2b). Não há automação dupla: o eco do envio não roda automação e a mensagem recebida roda uma vez.
+
+### Idempotência da automação: marcadores por etapa
+
+Cada efeito da automação é uma etapa com marcador no Redis: `inbound:done:<whatsappId>:<msgId>:<etapa>` (TTL `WAHA_INBOUND_DONE_TTL_S`). A etapa grava o marcador DEPOIS do efeito. No retry (mesmo id da mensagem), as etapas já marcadas são puladas e a decisão já tomada é preservada.
+
+| Etapa | Valor gravado | Efeito |
+|---|---|---|
+| `reset` | `1` | `#` (do cliente ou do atendente): zera fila e chatbot |
+| `rating` | `1` | resposta de avaliação consumida |
+| `ooh` | `sent` / `debounced` | aviso de expediente (empresa ou fila) |
+| `integration_conn` / `integration_ticket` | `1` | POST da integração |
+| `queue_choice` | `single` ou `chosen:<id>` | fila atribuída. Marca que a mensagem foi CONSUMIDA como escolha de fila |
+| `queue_ooh` | `1` | fila escolhida fora do expediente |
+| `queue_greeting_single` | `1` | saudação da fila única (conexão com 1 fila) |
+| `queue_greeting` / `queue_integration` | `1` | saudação da fila escolhida; integração da fila |
+| `menu` | `1` | menu de filas para opção inválida |
+| `chatbot_choice` | id da opção atual ou `null` | opção do chatbot aplicada (ou nenhuma) |
+| `chatbot_menu` | `1` | menu do nível atual enviado |
+| `greeting` | `sent` / `skipped` | saudação da conexão sem filas |
+
+**Garantias testadas** (`automation/__tests__/retry.spec.ts`):
+- Falha no envio do menu depois da escolha de fila: o retry envia só o menu que faltou e NÃO avança o chatbot. A mensagem "2" não é relida como opção (o marcador `queue_choice` diz que ela foi consumida pela escolha de fila, e `chatbot_choice` impede reaplicar a opção).
+- Falha de banco antes da decisão do chatbot, depois da escolha: o retry NÃO avança o chatbot (mesma garantia, só pelo `queue_choice`). Um mutante que ignora o marcador faz esse teste falhar.
+- Falha depois do menu de opções inválidas: o retry NÃO reenvia o menu (`menu`).
+- Falha no envio do aviso de expediente: o retry envia 1 vez (a janela é liberada se o envio falha) e não repete depois.
+
+**Retry depois da escolha de fila (passo 7):** quando `queue_choice` já foi gravado para a mensagem, o passo 7 é reentrado mesmo com o ticket já atribuído, e os `runStep` internos pulam o que saiu. Assim, uma falha na saudação de fila sem opções não deixa a saudação nem a integração de fora. A integração (`queue_integration`) é chamada 1x: o passo 6 não a repete nesta mensagem (`!queueChoiceDone`). Testes em `retry.spec.ts` ("retry depois da escolha de fila: saudação e integração da fila que faltaram"), com regressão para fila com opções. Mutante (passo 7 antigo) faz o teste falhar.
+
+**Migração: `#` do atendente.** O `#` enviado pelo atendente reseta fila e chatbot (como o Baileys), mas NÃO reenvia o menu. O menu sai na próxima mensagem do cliente. Risco herdado do legado: o `#` reseta mesmo com o ticket atribuído a um atendente (`userId`). Quem migra deve saber que um `#` digitado por engano por um atendente tira o atendimento da fila.
+
+**Limitação (crash no meio):** se o processo morrer entre o efeito e a gravação do marcador, o retry repete esse efeito. Vale para POST de integração e para avaliação (`UserRating`), que não são idempotentes no destino. A janela é de milissegundos, mas existe.
+
+### Diferenças em relação ao legado (2b)
+
+- Saudação da conexão: enviada com `formatBody` (variáveis de contato resolvidas). O legado mandava o texto cru. A comparação para não repetir também usa o texto formatado (`"Olá {{name}}"` não repete se a última mensagem enviada é `"Olá Ana"`).
+- Avaliação: só um dígito de 1 a 5, com espaços opcionais (`^\s*[1-5]\s*$`). O legado usava `parseFloat` e aceitava respostas como `"2 ótimo"` e `"1.5"`, e clamp para `"7"`. Mudança intencional: essas respostas não são avaliação e seguem o fluxo.
+- `#` do atendente (`fromMe`): reseta fila e chatbot, como o legado (decisão desta rodada). Não envia menu e não roda o resto da automação. (O legado também reenviava o menu nesse caso; aqui não, para não falar com o cliente no lugar do atendente.)
+- Sem debounce de 1 s/3 s do legado para saudação e expediente da empresa. A saudação não repete pela regra da última mensagem enviada. O expediente é 1 por janela de 3 s por ticket. A mensagem é enviada na hora, não depois da janela.
+- Ticket com integração ativa: a mensagem vai para a integração e não recebe menu (o legado seguia para o chatbot em alguns casos).
+- Horário: comparação com fração de minuto (`18:00:30` já é depois de `18:00`), como o `moment` do legado.
 
 ## Limitações conhecidas
 
@@ -140,4 +238,5 @@ Mensagem enviada pelo próprio sistema (saudação, resposta do atendente) é gr
 - Ordem garantida só dentro do shard, e só enquanto o job não falha: um job que falha de vez não bloqueia o shard, mas deixa a mensagem sem entrega (fica no registro `waha:inbound:failed`, sem reprocessamento automático).
 - Reenfileiramento manual de falhas não existe nesta etapa.
 - O eco do envio (`processWahaMessage`, caminho de envio) continua gravando mensagens fromMe; o pipeline novo as trata como existentes. Ruído a ser tratado na 2b.
-- Menu de filas, chatbot, `#`, limite do bot, expediente, saudação, avaliação e N8N/webhook: 2b. OpenAI, Typebot e providers: etapa 3. A automação legada (`processWahaInboundAutomation`) segue no efeito `automation` até a 2b.
+- OpenAI, Typebot e `providers.ts`: etapa 3 (pontos `TODO(3)` em `automation/`). Typebot e OpenAI não rodam no pipeline WAHA nesta etapa (ver "Integrações").
+- Automação de entrada (2b): ver a seção seguinte. A automação legada do WAHA (`WahaInboundAutomationService`) foi removida nesta etapa.

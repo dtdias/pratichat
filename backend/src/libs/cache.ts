@@ -48,6 +48,12 @@ export function set(
   return setPromisefy(key, value);
 }
 
+/** SET key value PX ttl NX: true se gravou (a chave não existia). Usado para janelas de debounce. */
+export function setIfAbsent(key: string, value: string, ttlMs: number): Promise<boolean> {
+  const setPromisefy = util.promisify(redis.set).bind(redis);
+  return setPromisefy(key, value, "PX", ttlMs, "NX").then((r: string | null) => r === "OK");
+}
+
 export function get(key: string) {
   const getPromisefy = util.promisify(redis.get).bind(redis);
   return getPromisefy(key);
@@ -72,6 +78,7 @@ export async function delFromPattern(pattern: string) {
 
 export const cacheLayer = {
   set,
+  setIfAbsent,
   setFromParams,
   get,
   getFromParams,

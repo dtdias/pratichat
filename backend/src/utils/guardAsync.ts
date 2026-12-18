@@ -9,11 +9,13 @@ import { cronErrorLimiter } from "./rateLimit";
  * (suppressed) e não gera log nem envio ao Sentry. Retorna se registrou.
  */
 export const logBackgroundError = (where: string, error: unknown): boolean => {
-  const decision = cronErrorLimiter(where);
+  const fields = errorLogFields(error);
+  // chave = tarefa + tipo + código: um erro de outro tipo na mesma tarefa não é suprimido
+  const decision = cronErrorLimiter(`${where}|${fields.name}|${fields.code ?? ""}`);
   if (!decision.log) return false;
   Sentry.captureException(toSentryError(error));
   logger.error(
-    { where, suppressed: decision.suppressed, ...errorLogFields(error) },
+    { where, suppressed: decision.suppressed, ...fields },
     "[background] erro não tratado; processo segue"
   );
   return true;

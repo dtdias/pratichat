@@ -19,7 +19,6 @@ import {
 } from "./WahaSessionService";
 import { shouldIgnoreWebhookStatus } from "./WahaLifecycle";
 import { getWahaFailureReason } from "./WahaUtils";
-import { processWahaInboundAutomation } from "../TicketServices/WahaInboundAutomationService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -140,9 +139,7 @@ export const processWahaMessage = async (
     } as any
   });
 
-  if (!payload.fromMe) {
-    await processWahaInboundAutomation({ whatsapp, ticket, body });
-  }
+  // Automação de entrada não roda aqui: é o efeito "automation" do pipeline (InboundMessageService).
 };
 
 export const updateWahaMessageAck = async (
