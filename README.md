@@ -378,6 +378,13 @@ docker compose exec -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD backend npm run d
    a migração individual. Credenciais Baileys não são reaproveitadas pelo WAHA: ao trocar,
    escaneie um novo QR code.
 
+> **Imagem do WAHA: `devlikeapro/waha:gows-2026.11.1`.** A tag `gows-2026.7.2` é recusada pelo
+> WhatsApp (erro 405 *Client outdated*): a sessão falha antes de gerar o QR. Após atualizar
+> (`docker compose pull waha && docker compose up -d waha backend`), pode ser preciso escanear um
+> QR code novo. Voltar para a `gows-2026.7.2` reintroduz o erro. A compatibilidade do volume
+> `waha-sessions` entre 2026.7.2 e 2026.11.1 **não foi testada** (a 7.2 nem chegava a conectar por causa
+> do 405).
+
 ## Variáveis de ambiente
 
 Os arquivos reais (`backend/.env`, `frontend/.env`, `.env` da raiz) são gerados pelo setup e

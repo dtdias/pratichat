@@ -37,7 +37,13 @@ const QrcodeModal = ({ open, onClose, whatsAppId }) => {
         setQrCode(data.session.qrcode);
       }
 
-      if (data.action === "update" && data.session.qrcode === "") {
+      // Fecha só quando a conexão terminou (conectou ou caiu). Antes fechava em qualquer
+      // update com qrcode vazio, inclusive no primeiro SCAN_QR_CODE (QR ainda não carregado).
+      if (
+        data.action === "update" &&
+        data.session.id === whatsAppId &&
+        (data.session.status === "CONNECTED" || data.session.status === "DISCONNECTED")
+      ) {
         onClose();
       }
     });

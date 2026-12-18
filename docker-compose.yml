@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
 
   waha:
-    image: devlikeapro/waha:gows-2026.7.2
+    image: devlikeapro/waha:gows-2026.11.1
     # PORT fixo: o WAHA escuta em 3000 (não herda nada do backend).
     environment:
       PORT: "3000"
