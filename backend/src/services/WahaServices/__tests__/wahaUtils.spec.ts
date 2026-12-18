@@ -11,8 +11,19 @@ describe("WAHA provider contracts", () => {
 
   it("normalizes direct and group chat identifiers", () => {
     expect(getWahaChatId("+55 (11) 99999-0000")).toBe("5511999990000@c.us");
-    expect(getWahaChatId("12345-678@g.us", true)).toBe("12345678@g.us");
     expect(getWahaChatId("5511999990000@s.whatsapp.net")).toBe("5511999990000@c.us");
+  });
+
+  it("preserves complete group and lid identifiers (legacy hyphen ids included)", () => {
+    expect(getWahaChatId("12345-678@g.us", true)).toBe("12345-678@g.us");
+    expect(getWahaChatId("5511999990000-1600000000@g.us")).toBe("5511999990000-1600000000@g.us");
+    expect(getWahaChatId("120363000000000000@g.us")).toBe("120363000000000000@g.us");
+    expect(getWahaChatId("123456789@lid")).toBe("123456789@lid");
+  });
+
+  it("builds group ids from bare numbers only when isGroup is set", () => {
+    expect(getWahaChatId("120363000000000000", true)).toBe("120363000000000000@g.us");
+    expect(getWahaChatId("5511999990000")).toBe("5511999990000@c.us");
   });
 
   it("maps WAHA lifecycle states to existing UI states", () => {

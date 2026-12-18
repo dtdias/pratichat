@@ -2,7 +2,7 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import ContactListItem from "../../models/ContactListItem";
 import { logger } from "../../utils/logger";
-import CheckContactNumber from "../WbotServices/CheckNumber";
+import { CheckWhatsappNumber } from "../WbotServices/CheckNumber";
 
 interface Data {
   name: string;
@@ -37,10 +37,9 @@ const CreateService = async (data: Data): Promise<ContactListItem> => {
   });
 
   try {
-    const response = await CheckContactNumber(record.number, record.companyId);
-    record.isWhatsappValid = response.exists;
-    const number = response.jid.replace(/\D/g, "");
-    record.number = number;
+    const response = await CheckWhatsappNumber(record.number, record.companyId);
+    record.isWhatsappValid = response.valid;
+    record.number = response.number;
     await record.save();
   } catch (e) {
     logger.error(`Número de contato inválido: ${record.number}`);
