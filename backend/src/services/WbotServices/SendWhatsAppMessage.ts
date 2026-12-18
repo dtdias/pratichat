@@ -14,7 +14,7 @@ import {
   isWahaProvider
 } from "../WahaServices/WahaSessionService";
 import { processWahaMessage } from "../WahaServices/WahaMessageService";
-import { attachCause, sanitizeError } from "../WahaServices/safeError";
+import { attachCause, toSentryError } from "../WahaServices/safeError";
 
 interface Request {
   body: string;
@@ -92,7 +92,7 @@ const SendWhatsAppMessage = async ({
       return sentMessage as WAMessage;
     } catch (err) {
       // Sem o erro bruto do axios: ele carrega config.headers (X-Api-Key do WAHA)
-      Sentry.captureException(sanitizeError(err));
+      Sentry.captureException(toSentryError(err));
       // cause NÃO enumerável: fica fora de JSON.stringify e dos logs; o retry lê error.cause
       throw attachCause(new AppError("ERR_SENDING_WAPP_MSG"), err);
     }

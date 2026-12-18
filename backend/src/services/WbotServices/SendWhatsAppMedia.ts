@@ -15,6 +15,8 @@ import {
   isWahaProvider
 } from "../WahaServices/WahaSessionService";
 import { resolveWahaContactNumber } from "./SendWhatsAppMessage";
+import { attachCause, sanitizeError, toSentryError } from "../WahaServices/safeError";
+import { logger } from "../../utils/logger";
 
 interface Request {
   media: Express.Multer.File;
@@ -217,6 +219,14 @@ const SendWhatsAppMedia = async ({
 
     return sentMessage;
   } catch (err) {
+    if (isWahaProvider(ticket.whatsapp as any)) {
+      // WAHA: o erro do axios leva config.headers (X-Api-Key). Só o resumo vai a log e Sentry.
+      Sentry.captureException(toSentryError(err));
+      logger.error(sanitizeError(err), "[WAHA] falha ao enviar mídia");
+      // cause NÃO enumerável (fora de JSON e logs); o classificador de retry lê error.cause
+      throw attachCause(new AppError("ERR_SENDING_WAPP_MSG"), err);
+    }
+    // Baileys: caminho inalterado (sem axios)
     Sentry.captureException(err);
     console.log(err);
     throw new AppError("ERR_SENDING_WAPP_MSG");

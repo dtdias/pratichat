@@ -13,6 +13,7 @@ import {
   WahaLog,
   WahaQrMonitors
 } from "./WahaLifecycle";
+import { toSentryError } from "./safeError";
 import {
   buildWahaSessionConfig,
   getWahaChatId,
@@ -160,7 +161,7 @@ const followWahaQrCode = (whatsappId: number, companyId: number): void => {
         session: name,
         error: String(error?.message || error)
       });
-      Sentry.captureException(error);
+      Sentry.captureException(toSentryError(error));
     })
     .finally(() => {
       if (isActive()) qrMonitors.clearLive(whatsappId);
@@ -219,7 +220,7 @@ const runWahaStartFlow = async (whatsapp: Whatsapp, logoutFirst: boolean): Promi
       await whatsapp.update({ status: "DISCONNECTED" });
       await emitSession(whatsapp);
     });
-    Sentry.captureException(error);
+    Sentry.captureException(toSentryError(error));
     throw error;
   }
 };

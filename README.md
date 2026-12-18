@@ -385,6 +385,14 @@ docker compose exec -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD backend npm run d
 > `waha-sessions` entre 2026.7.2 e 2026.11.1 **não foi testada** (a 7.2 nem chegava a conectar por causa
 > do 405).
 
+> **Sincronização do webhook das sessões WAHA.** Ao iniciar ou reconectar, o backend compara a
+> config da sessão com a desejada. Divergência de **URL, segredo ou eventos** do webhook é corrigida
+> na hora (sem ela os webhooks dão 401 ou não chegam), inclusive numa sessão conectada. Divergência
+> **não crítica** (`retries` do webhook e metadata) não reinicia uma sessão conectada: é aplicada na
+> próxima reconexão (o start ou o "Novo QR code" passa por STOPPED/STARTING). Assim um deploy não
+> derruba todas as conexões de uma vez. Sessões conectadas ganham a retentativa de entrega do webhook
+> (`exponential`, 10 tentativas, ~34 min) quando forem reconectadas.
+
 ## Variáveis de ambiente
 
 Os arquivos reais (`backend/.env`, `frontend/.env`, `.env` da raiz) são gerados pelo setup e
