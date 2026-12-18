@@ -181,7 +181,7 @@ Fluxos N8N existentes precisam ser ajustados: o nó que lia `key`/`message` deve
 - Timeout: `WAHA_INTEGRATION_TIMEOUT_MS` (padrão **4 s**). Falha (timeout, 4xx/5xx, rede) vai para o log `waha_integration_failed` com resumo sanitizado, e o pipeline segue.
 - **Decisão de bloqueio do shard:** o POST é feito com `await`, dentro do shard da conversa, para manter a ordem das mensagens do chat. Um destino lento atrasa só o shard dele (1/N dos chats) por no máximo 4 s por mensagem. Não há retry do POST (um POST repetido duplicaria o efeito no destino). A alternativa (disparar sem aguardar, em fila própria) foi descartada: quebraria a ordem entre a integração e as respostas automáticas do próprio pipeline.
 - **Dados sensíveis:** o `raw` (payload original do WAHA) e o `media.url` (URL interna de mídia do WAHA) vão no POST. Eles carregam dados pessoais (número, nome, corpo da mensagem, metadados) e a URL interna. **O destino da integração precisa ser confiável** e estar sob o controle da empresa. Não envie para terceiros sem avaliar isso. A URL de mídia só serve para quem alcança o WAHA interno.
-- Typebot e OpenAI: não portados (etapa 3). Uma fila com integração typebot registra `waha_integration_pending` e não responde no WAHA.
+- Typebot e OpenAI: portados na etapa 3a (ver "Bots: OpenAI e Typebot (3a)"). Tipos de integração desconhecidos registram `waha_integration_pending`.
 
 ### Remoção do legado do WAHA
 
@@ -227,6 +227,53 @@ Cada efeito da automação é uma etapa com marcador no Redis: `inbound:done:<wh
 - Ticket com integração ativa: a mensagem vai para a integração e não recebe menu (o legado seguia para o chatbot em alguns casos).
 - Horário: comparação com fração de minuto (`18:00:30` já é depois de `18:00`), como o `moment` do legado.
 
+## Bots: OpenAI e Typebot (3a)
+
+Módulo `services/InboundMessage/bots/`. Os bots falam com o cliente só pelo `BotSender` (WAHA hoje). Despacho em `bots/dispatch.ts`.
+
+### Onde são acionados (pipeline)
+
+- **OpenAI da conexão** (passo 5b): conexão com prompt, ticket sem fila e sem atendente. Conexão com prompt da OpenAI e com filas: só a OpenAI responde; o cliente chega a uma fila apenas pela transferência do prompt (decisão do dono do produto; o legado também enviava o menu, gerando duas respostas). Marcador `openai_conn`.
+- **Prompt da fila escolhida** (`queue_prompt_bind` + resposta): fila sem opções com prompt. A escolha grava `promptId` e `useIntegration` no ticket uma vez (`queue_prompt_bind`) e a OpenAI responde. Próximas mensagens: passo 6b (`openai_ticket`), sem repetir a vinculação.
+- **Typebot**: integração de fila ou conexão do tipo `typebot` (passos 5, 6 e escolha de fila). O despacho chama `runTypebot`.
+- **n8n/webhook**: continua no POST com o DTO novo (seção "Integrações").
+
+### OpenAI (`bots/openai.ts`)
+
+- Conversa por texto: prompt do sistema (nome do cliente só com letras), histórico de texto (`maxMessages`), pergunta. Modelo `gpt-3.5-turbo-1106`, `max_tokens` e `temperature` do prompt.
+- Áudio do cliente: transcrição Whisper do arquivo salvo pelo pipeline (`Message.mediaUrl`, só o nome base, dentro da pasta pública).
+- Transferência: se a resposta contém `Ação: Transferir para o setor de atendimento`, a ação sai do texto e o ticket vai para a fila do prompt (`queueId`), sem prompt e sem integração. Sem fila no prompt, só tira a ação.
+- **Correção do legado**: o `UpdateTicketService` ignora `promptId`, `useIntegration` e `integrationId` no update (só aplica status, fila, atendente, canal, chatbot e opção). Por isso `transferToQueue` aplica a fila pelo serviço e a flag do bot direto no ticket (`ticket.update`). Sem isso a OpenAI continuava depois da transferência. O mesmo vale para o salto de fila do Typebot.
+- **Etapas e retry** (marcadores no Redis, `inbound:done:<whatsappId>:<msgId>:<etapa>`): `openai_transcript` (transcrição do áudio), `openai_reply` (JSON com `promptId` e resposta; retry reutiliza, sem nova chamada à IA), `openai_transfer` (transferência aplicada uma vez), `openai_tts` (`{base, mp3}` do áudio), `openai_send` (envio feito; o retry não reenvia). Texto vazio após remover a ação (`TRANSFER_ACTION`) não é enviado (`openai_send` = `empty`).
+- **Conteúdo guardado**: `openai_reply` (resposta da IA) e `openai_transcript` (transcrição do áudio) gravam CONTEÚDO, que pode ter dados pessoais, no Redis por `WAHA_INBOUND_DONE_TTL_S` (7 dias). Follow-up: reduzir o TTL desses marcadores (ou não guardar o texto) depois da aprovação.
+- **Histórico**: `selectHistory` pega as `maxMessages` mais recentes (consulta em ordem decrescente com limite, depois invertida para ordem cronológica), sem a mensagem atual. O legado pegava as mais antigas. Correção de legado, documentada.
+- **Limites de tempo**: chat OpenAI 30 s (`OPENAI_CHAT_TIMEOUT_MS`), Whisper 60 s (`OPENAI_TRANSCRIBE_TIMEOUT_MS`), TTS Azure 20 s (`AZURE_TTS_TIMEOUT_MS`), ffmpeg 20 s (`FFMPEG_TIMEOUT_MS`; processo morto com `SIGKILL` pelo handle do filho). Timeout vira erro com código `ETIMEDOUT` (transitório para o retry).
+- **Orçamento do job de bots**: `Budget` por tentativa, `WAHA_BOT_BUDGET_MS` (padrão 110000). Deve ficar abaixo do `lockDuration` do Bull (120000), senão o job expira com o lock ainda ativo. Esgotado, a chamada seguinte falha com `ETIMEDOUT` antes de chamar a API. **Pior caso:** o processador tenta em linha até 5 vezes (`runWithRetry`, Bull attempts=1); cada tentativa usa até 110 s, então um cliente com falha persistente pode segurar a fila do shard (head-of-line) por ~9–10 min. Follow-up: reduzir as tentativas dos bots ou propagar o orçamento pelo job.
+- **Temporários do TTS** (`.wav` e `.mp3`): apagados em `finally` cobrindo síntese e envio, em todos os caminhos (inclusive falha de síntese e de envio).
+- Voz: `voice = texto` envia texto. Outra voz: TTS Azure (`voiceKey`, `voiceRegion`), converte para mp3 (ffmpeg) e envia como voz (`sendMedia` do gateway). Os arquivos temporários são apagados mesmo se o envio falhar.
+- `OPENAI_BASE_URL` troca a base da API (proxy ou ambiente de teste). Padrão: a da OpenAI.
+- Erros: `safeOpenAiError` devolve só código, status e mensagem curta (sem o cabeçalho `Authorization`). A chave nunca vai para o log. Testado nos logs do E2E.
+
+### Typebot (`bots/typebot.ts`)
+
+- Contrato da API v1: `POST {url}/api/v1/typebots/{slug}/startChat` e `POST {url}/api/v1/sessions/{id}/continueChat`. **Risco:** depende da versão do Typebot; uma versão com outro contrato quebra a integração.
+- Sessão no ticket: `typebotSessionId`, `typebotStatus`, `useIntegration`, `integrationId`. Expiração: `typebotExpires` (minutos sem atividade) zera a sessão.
+- Palavras de `typebotKeywordFinish` (fecha o ticket: pede a avaliação antes, pelo fluxo legado) e `typebotKeywordRestart` (zera a sessão e envia `typebotRestartMessage`).
+- Comando `#{...}` no fluxo: `stopBot` (devolve o ticket ao sistema) ou `queueId`/`userId` (transfere).
+- Mensagens: texto (rich text formatado para WhatsApp: negrito, itálico, sublinhado, link), imagem, áudio (como voz), escolha (`▶️` por item). Cada mensagem tem presença "digitando" (`startTyping`/`stopTyping`) e atraso `typebotDelayMessage`.
+- Falha de API (4xx/5xx/timeout em startChat ou continueChat): a sessão é zerada, o erro é relançado sem configuração/headers, e o pipeline registra. `TYPEBOT_TIMEOUT_MS` (15 s).
+- Falha de **envio** ao WhatsApp não zera a sessão. Marcadores `typebot_reply` (resposta do start/continueChat) e `typebot_sent:<índice>` (item enviado). O retry reutiliza a resposta e continua do item seguinte, sem chamar o Typebot de novo.
+- Reinício (`typebot_restart`) e encerramento (`typebot_finish`) gravam marcador: o retry não repete a ação.
+- **Janela residual**: se o processo cair entre o startChat e o marcador `typebot_reply`, o retry chama `continueChat` (a sessão já foi criada no Typebot, e o startChat não é refeito). Follow-up: gravar a resposta antes de qualquer efeito colateral ou aceitar o risco documentado.
+- Diferença: o legado tinha `isBot` no ticket, mas esse campo não existe no modelo (o update era ignorado). Não foi portado.
+
+### Dependências e isolamento
+
+- SDK da Azure e ffmpeg são carregados só na hora do TTS (não pesam nos testes).
+- Nenhum teste chama API externa: OpenAI, Typebot e Azure são fakes ou stubs.
+- Dados pessoais e URL: o log de erro não leva a chave da OpenAI, o cabeçalho `Authorization`, nem a configuração do axios. Não foi feita revisão de PII de todos os logs do pipeline (fora do escopo da 3a).
+- Mídia por URL (ex.: imagem do Typebot): `mediaUrl` grava a URL externa. Mídia do TTS grava só o nome do arquivo. Sem id devolvido pelo gateway, não grava Message (o eco do WAHA cria, sem duplicar).
+
 ## Limitações conhecidas
 
 - **Janela de crash (a)**: a saudação legada depende do marcador `automation`, gravado depois do envio. Se o processo morrer entre o envio e a gravação do marcador, o retry pode enviar a saudação de novo. A mesma janela pode contar uma não lida a mais (entre a criação e o marcador `unread`).
@@ -238,5 +285,5 @@ Cada efeito da automação é uma etapa com marcador no Redis: `inbound:done:<wh
 - Ordem garantida só dentro do shard, e só enquanto o job não falha: um job que falha de vez não bloqueia o shard, mas deixa a mensagem sem entrega (fica no registro `waha:inbound:failed`, sem reprocessamento automático).
 - Reenfileiramento manual de falhas não existe nesta etapa.
 - O eco do envio (`processWahaMessage`, caminho de envio) continua gravando mensagens fromMe; o pipeline novo as trata como existentes. Ruído a ser tratado na 2b.
-- OpenAI, Typebot e `providers.ts`: etapa 3 (pontos `TODO(3)` em `automation/`). Typebot e OpenAI não rodam no pipeline WAHA nesta etapa (ver "Integrações").
+- OpenAI e Typebot: etapa 3a (ver "Bots: OpenAI e Typebot (3a)"). `providers.ts` (MK-Auth, Asaas, IXC, Religue de Confiança): etapa 3b, ainda no Baileys.
 - Automação de entrada (2b): ver a seção seguinte. A automação legada do WAHA (`WahaInboundAutomationService`) foi removida nesta etapa.

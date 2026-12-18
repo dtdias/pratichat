@@ -1,4 +1,5 @@
 import moment from "moment";
+jest.mock("../../../../utils/logger", () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() } }));
 import Message from "../../../../models/Message";
 import Queue from "../../../../models/Queue";
 import QueueOption from "../../../../models/QueueOption";

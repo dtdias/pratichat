@@ -14,6 +14,8 @@ export interface StepStore {
   /** valor gravado pela etapa, ou null se ainda não foi concluída */
   done(step: string): Promise<string | null>;
   mark(step: string, value?: string): Promise<void>;
+  /** apaga o marcador (ex.: arquivo temporário que não existe mais) */
+  clear(step: string): Promise<void>;
 }
 
 const DONE_TTL_SECONDS = Number(process.env.WAHA_INBOUND_DONE_TTL_S) || 7 * 24 * 3600;
@@ -28,6 +30,9 @@ export const createStepStore = (whatsappId: number, messageId: string): StepStor
   },
   mark: async (step, value = "1") => {
     await cacheLayer.set(stepKey(whatsappId, messageId, step), value, "EX", DONE_TTL_SECONDS);
+  },
+  clear: async step => {
+    await cacheLayer.del(stepKey(whatsappId, messageId, step));
   }
 });
 
