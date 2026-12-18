@@ -7,7 +7,9 @@ import Whatsapp from "../../../models/Whatsapp";
 import { cacheLayer } from "../../../libs/cache";
 import { InboundMessage } from "../types";
 import { handleRatingReply, isRatingPending } from "./rating";
+import Queue from "../../../models/Queue";
 import { promptInProgress, runIntegrationBot, runPromptBot } from "../bots/dispatch";
+import { isBillingQueue, runBilling } from "../bots/billing/router";
 import {
   AutomationContext,
   botContextOf,
@@ -53,6 +55,7 @@ export type AutomationStatus =
   | "out_of_hours_debounced"
   | "integration"
   | "openai"
+  | "billing"
   | "greeting"
   | "chatbot"
   | "none";
@@ -133,6 +136,15 @@ export const processInboundAutomation = async (params: {
   if (isRatingPending(tracking) && (await handleRatingReply(ticket, tracking, msg.body))) {
     await steps.mark("rating");
     return { status: "rating" };
+  }
+
+  // 2b. 2ª via de boleto (fila de cobrança, como o legado: antes do expediente e do restante do fluxo).
+  // Só com a fila JÁ atribuída ao ticket: a escolha de fila desta mensagem não é um documento.
+  if (ticket.queueId != null && !msg.isGroup && (await steps.done("queue_choice")) === null) {
+    const queue = await Queue.findByPk(ticket.queueId);
+    if (isBillingQueue(queue?.name) && (await runBilling(botContextOf(ctx, ticket))) === "handled") {
+      return { status: "billing" };
+    }
   }
 
   // 3. expediente da empresa

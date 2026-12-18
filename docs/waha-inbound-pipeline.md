@@ -245,10 +245,10 @@ Módulo `services/InboundMessage/bots/`. Os bots falam com o cliente só pelo `B
 - Transferência: se a resposta contém `Ação: Transferir para o setor de atendimento`, a ação sai do texto e o ticket vai para a fila do prompt (`queueId`), sem prompt e sem integração. Sem fila no prompt, só tira a ação.
 - **Correção do legado**: o `UpdateTicketService` ignora `promptId`, `useIntegration` e `integrationId` no update (só aplica status, fila, atendente, canal, chatbot e opção). Por isso `transferToQueue` aplica a fila pelo serviço e a flag do bot direto no ticket (`ticket.update`). Sem isso a OpenAI continuava depois da transferência. O mesmo vale para o salto de fila do Typebot.
 - **Etapas e retry** (marcadores no Redis, `inbound:done:<whatsappId>:<msgId>:<etapa>`): `openai_transcript` (transcrição do áudio), `openai_reply` (JSON com `promptId` e resposta; retry reutiliza, sem nova chamada à IA), `openai_transfer` (transferência aplicada uma vez), `openai_tts` (`{base, mp3}` do áudio), `openai_send` (envio feito; o retry não reenvia). Texto vazio após remover a ação (`TRANSFER_ACTION`) não é enviado (`openai_send` = `empty`).
-- **Conteúdo guardado**: `openai_reply` (resposta da IA) e `openai_transcript` (transcrição do áudio) gravam CONTEÚDO, que pode ter dados pessoais, no Redis por `WAHA_INBOUND_DONE_TTL_S` (7 dias). Follow-up: reduzir o TTL desses marcadores (ou não guardar o texto) depois da aprovação.
+- **Conteúdo guardado**: `openai_reply` (resposta da IA), `openai_transcript` (transcrição do áudio), `typebot_reply` e `billing_plan` (2ª via) gravam CONTEÚDO, que pode ter dado pessoal. Estes marcadores expiram em `WAHA_BOT_CONTENT_TTL_S` (padrão 3600 s = 1 h); os demais marcadores seguem `WAHA_INBOUND_DONE_TTL_S` (7 dias). Lista em `automation/steps.ts` (`CONTENT_STEPS`). Depois de 1 h, um retry atrasado refaz a chamada paga (documentado).
 - **Histórico**: `selectHistory` pega as `maxMessages` mais recentes (consulta em ordem decrescente com limite, depois invertida para ordem cronológica), sem a mensagem atual. O legado pegava as mais antigas. Correção de legado, documentada.
 - **Limites de tempo**: chat OpenAI 30 s (`OPENAI_CHAT_TIMEOUT_MS`), Whisper 60 s (`OPENAI_TRANSCRIBE_TIMEOUT_MS`), TTS Azure 20 s (`AZURE_TTS_TIMEOUT_MS`), ffmpeg 20 s (`FFMPEG_TIMEOUT_MS`; processo morto com `SIGKILL` pelo handle do filho). Timeout vira erro com código `ETIMEDOUT` (transitório para o retry).
-- **Orçamento do job de bots**: `Budget` por tentativa, `WAHA_BOT_BUDGET_MS` (padrão 110000). Deve ficar abaixo do `lockDuration` do Bull (120000), senão o job expira com o lock ainda ativo. Esgotado, a chamada seguinte falha com `ETIMEDOUT` antes de chamar a API. **Pior caso:** o processador tenta em linha até 5 vezes (`runWithRetry`, Bull attempts=1); cada tentativa usa até 110 s, então um cliente com falha persistente pode segurar a fila do shard (head-of-line) por ~9–10 min. Follow-up: reduzir as tentativas dos bots ou propagar o orçamento pelo job.
+- **Orçamento do job de bots**: `Budget` por tentativa, `WAHA_BOT_BUDGET_MS` (padrão 110000). Deve ficar abaixo do `lockDuration` do Bull (120000), senão o job expira com o lock ainda ativo. Esgotado, a chamada seguinte falha com `ETIMEDOUT` antes de chamar a API. **Tentativas por tipo de erro:** erro de etapa de bot (OpenAI, Typebot, integração, 2ª via) tem 2 tentativas em linha (`WAHA_BOT_RETRY_ATTEMPTS`, padrão 2); os demais erros de entrada seguem com 5 (`WAHA_INBOUND_RETRY_ATTEMPTS`). Bull attempts=1. Motivo: cada tentativa de bot pode gastar até o orçamento de 110 s, e o shard fica ocupado nesse tempo. **Pior caso de head-of-line** por shard: 2 × 110 s + 2 s de espera ≈ 3,7 min (antes, 5 × 110 s ≈ 9–10 min). O retry continua sem repetir efeito pago (marcadores). Escolha: limitar tentativas por tipo de erro, em vez de propagar um orçamento total pelo job (exigiria mudar o contrato do `runWithRetry` e dos bots).
 - **Temporários do TTS** (`.wav` e `.mp3`): apagados em `finally` cobrindo síntese e envio, em todos os caminhos (inclusive falha de síntese e de envio).
 - Voz: `voice = texto` envia texto. Outra voz: TTS Azure (`voiceKey`, `voiceRegion`), converte para mp3 (ffmpeg) e envia como voz (`sendMedia` do gateway). Os arquivos temporários são apagados mesmo se o envio falhar.
 - `OPENAI_BASE_URL` troca a base da API (proxy ou ambiente de teste). Padrão: a da OpenAI.
@@ -264,7 +264,7 @@ Módulo `services/InboundMessage/bots/`. Os bots falam com o cliente só pelo `B
 - Falha de API (4xx/5xx/timeout em startChat ou continueChat): a sessão é zerada, o erro é relançado sem configuração/headers, e o pipeline registra. `TYPEBOT_TIMEOUT_MS` (15 s).
 - Falha de **envio** ao WhatsApp não zera a sessão. Marcadores `typebot_reply` (resposta do start/continueChat) e `typebot_sent:<índice>` (item enviado). O retry reutiliza a resposta e continua do item seguinte, sem chamar o Typebot de novo.
 - Reinício (`typebot_restart`) e encerramento (`typebot_finish`) gravam marcador: o retry não repete a ação.
-- **Janela residual**: se o processo cair entre o startChat e o marcador `typebot_reply`, o retry chama `continueChat` (a sessão já foi criada no Typebot, e o startChat não é refeito). Follow-up: gravar a resposta antes de qualquer efeito colateral ou aceitar o risco documentado.
+- **Janela residual fechada (3b)**: a resposta da API (startChat e, se houver, continueChat) é gravada em `typebot_reply` ANTES de persistir a sessão no ticket. Se o processo cair entre as duas, o retry lê `typebot_reply`, não refaz o startChat e grava a sessão (idempotente). Teste: `typebot.spec.ts`, "janela residual fechada".
 - Diferença: o legado tinha `isBot` no ticket, mas esse campo não existe no modelo (o update era ignorado). Não foi portado.
 
 ### Dependências e isolamento
@@ -273,6 +273,70 @@ Módulo `services/InboundMessage/bots/`. Os bots falam com o cliente só pelo `B
 - Nenhum teste chama API externa: OpenAI, Typebot e Azure são fakes ou stubs.
 - Dados pessoais e URL: o log de erro não leva a chave da OpenAI, o cabeçalho `Authorization`, nem a configuração do axios. Não foi feita revisão de PII de todos os logs do pipeline (fora do escopo da 3a).
 - Mídia por URL (ex.: imagem do Typebot): `mediaUrl` grava a URL externa. Mídia do TTS grava só o nome do arquivo. Sem id devolvido pelo gateway, não grava Message (o eco do WAHA cria, sem duplicar).
+
+## 2ª via de boleto e Pix: Asaas (3b-A)
+
+Módulo `services/InboundMessage/bots/billing/`. Gatilho: ticket já atribuído à fila **"2ª Via de Boleto"** ou **"2 Via de Boleto"** (nomes do legado), mensagem do cliente (não `fromMe`), sem a escolha de fila desta mensagem. Passo 2b da automação (`automation/index.ts`), antes do expediente. O legado (`WbotServices/providers.ts`, Baileys) continua até a etapa 5.
+
+**Escopo desta fase: só Asaas.** MK-Auth e IXC/"Religue de Confiança" NÃO estão portados: se a empresa só tem esses provedores configurados, nada é enviado, o log `billing_provider_pending` registra o provedor e a mensagem segue o fluxo normal. Risco: conexão WAHA com MK-Auth/IXC perde a 2ª via até as etapas 3b-B e 3b-C.
+
+### Fluxo (legado preservado, com as correções abaixo)
+
+1. CPF/CNPJ: separadores removidos (`.`, `-`, `/`, espaço, `,`), só dígitos, mais de 2 caracteres. Inválido (dígitos verificadores) → "Este CPF/CNPJ não é válido!" (1x). Não numérico ou de 2 caracteres ou menos → silêncio (legado).
+2. "Aguarde! Estamos consultando na base de dados!" (1x).
+3. Consultas ao Asaas (só GET, token no header `access_token`): cadastro por CPF; vencidas (`OVERDUE`); se não houver, a pendente mais antiga (`PENDING`, ordenada por vencimento); Pix (`pixQrCode`); código de barras (`identificationField`).
+4. Monta o **plano** (lista de itens: texto, QR do Pix, encerramento) e grava em `billing_plan` ANTES de enviar. Cada item enviado tem marcador `billing_sent:<i>`.
+5. Encerramento: `UpdateTicketService` com `status: closed`. Com `userRating` ligado, o legado pede a avaliação antes; o ticket fica `pending` até a resposta (comportamento preservado).
+
+### Retry
+
+- Consulta NÃO se repete: o plano fica no marcador. Falha de envio no meio → o retry segue do item que falhou.
+- Erro transitório do ERP (rede, timeout, 5xx, 429) → propaga → retry em linha (2 tentativas, ver "Tentativas por tipo de erro"). Consulta é leitura: refazer não tem efeito externo.
+- Erro não transitório (ex.: 400) → mensagem de erro e a conversa não fecha. Se o erro for no Pix ou no código de barras, o boleto já montado sai antes da mensagem de erro.
+
+### Correções em relação ao legado
+
+- Valor: o legado imprimia `R$ R$ 150,00` (prefixo duplicado). Agora `R$ 150,00`.
+- Código de barras `invalid_action`: pula o código e fecha (igual).
+- Pix com `success` falso: fica no boleto, sem fechar (igual).
+- Erro do ERP no meio: legado era silencioso ou fechava (inconsistente); agora mensagem de erro e sem fechar.
+- Sem pendente nem vencida: mensagem de erro (legado lançava exceção).
+- `ipmkauth.value`/outros settings: leitura com null-check (`readSetting`), sem exceção.
+- Validação de CPF/CNPJ: dígitos verificadores padrão (mesma regra para CPF; CNPJ com a regra padrão). Testes: `billing/__tests__/cpf.spec.ts`.
+- Não roda para `fromMe` (legado rodava para toda mensagem da fila).
+- Puppeteer (geração de PDF do legado) não foi portado: o bloco era código morto (a IIFE nunca era chamada).
+- `sendMessageLink` não foi portado (só o caminho do Baileys tinha).
+
+### QR do Pix (local)
+
+`chart.googleapis.com` respondeu **404** no teste de 2026-12-18 (texto fictício, uma chamada GET): a API do Google foi descontinuada. O QR é gerado localmente com o pacote `qrcode@1.5.4` (+ `@types/qrcode@1.5.5`), em PNG temporário em `public/`, apagado em `finally`. Envio como imagem (`sendMedia` com `path`).
+
+### Segurança
+
+- Token do Asaas: só no header; erro do ERP sai como `erro no ERP (HTTP <status>)` ou `(<código>)`, sem URL, sem configuração e sem cabeçalhos. Teste E2E: o token não aparece nos logs do backend.
+- Mensagem do cliente (CPF) não é gravada em log; os marcadores de plano (`billing_plan`, com nome e valores) expiram em `WAHA_BOT_CONTENT_TTL_S`.
+
+### Configuração
+
+- `ASAAS_BASE_URL` (padrão `https://www.asaas.com/api/v3`; usado no E2E com stub), `ASAAS_TIMEOUT_MS` (15 s por consulta, dentro do orçamento do bot).
+- `BILLING_SEND_DELAY_MS` (padrão 2000, como o legado; 0 no E2E).
+
+### Dados guardados e visibilidade
+
+- **`billing_plan` guarda dado financeiro** (nome do cliente, número da fatura, valor, vencimento, link da fatura, código Pix e linha digitável) no Redis por **1 h** (`WAHA_BOT_CONTENT_TTL_S`). Não guarda credenciais: o token do Asaas nunca entra no plano.
+- **Mudanças visíveis ao cliente em relação ao legado:**
+  - valor sai com um só `R$` (o legado imprimia `R$ R$`);
+  - erro do ERP no meio do fluxo: o ticket **fica aberto** com a mensagem "Ocorreu um erro! Digite # e fale com um Atendente" (o legado fechava ou era silencioso, conforme o caminho);
+  - sem pendente nem vencida: mensagem de erro, sem fechar (o legado lançava exceção);
+  - settings ausentes ou vazios não geram exceção: a 2ª via simplesmente não responde.
+- **Gatilho:** continua pelo **nome da fila** ("2ª Via de Boleto" ou "2 Via de Boleto"), como no legado. Renomear a fila no sistema desliga a 2ª via sem aviso. Follow-up: vincular a fila a um tipo de bot.
+- **Teste manual recomendado antes de produção:** conta **sandbox do Asaas** com um cliente de teste (CPF válido), uma fatura vencida e uma pendente. Os testes desta etapa usam stub; os campos da API real (`pixQrCode.payload`, `identificationField`, `invoiceUrl`) estão pendentes de confirmação.
+- **Risco pré-existente (follow-up):** pode haver mais de uma linha em `Settings` para a mesma chave e empresa (a massa padrão cria a linha vazia e o cadastro cria outra). `findOne` lê a primeira. Se ela estiver vazia, o bot de 2ª via é pulado sem aviso. Sugestão: índice único em (`key`, `companyId`) e log `billing_not_configured` quando a fila de 2ª via não tem provedor configurado.
+
+### Testes
+
+- Unitários (sem ERP real): `billing/__tests__/asaas.spec.ts` (cliente, vencidas/pendentes, Pix, código de barras, erros, orçamento), `router.spec.ts` (gatilho, configuração, fluxo, retry sem nova consulta, QR temporário, erro sanitizado), `cpf.spec.ts`.
+- E2E com stub do Asaas (`asaas-stub-3b.js`, porta 3102): 12 cenários (menu, vencida, pendente, retry no meio do plano, ERP 503 no Pix, CPF inválido, não localizado, fromMe, token nos logs).
 
 ## Limitações conhecidas
 

@@ -19,6 +19,17 @@ export interface StepStore {
 }
 
 const DONE_TTL_SECONDS = Number(process.env.WAHA_INBOUND_DONE_TTL_S) || 7 * 24 * 3600;
+/**
+ * TTL dos marcadores que guardam CONTEÚDO (resposta da IA, transcrição, resposta do Typebot, plano de 2ª via):
+ * podem ter dado pessoal, então expiram antes. Só precisam durar o suficiente para o retry (padrão 1 h).
+ */
+const CONTENT_TTL_SECONDS = Number(process.env.WAHA_BOT_CONTENT_TTL_S) || 3600;
+export const CONTENT_STEPS: ReadonlySet<string> = new Set([
+  "openai_reply",
+  "openai_transcript",
+  "typebot_reply",
+  "billing_plan"
+]);
 
 export const stepKey = (whatsappId: number, messageId: string, step: string): string =>
   `inbound:done:${whatsappId}:${messageId}:${step}`;
@@ -29,7 +40,8 @@ export const createStepStore = (whatsappId: number, messageId: string): StepStor
     return value === null || value === undefined ? null : String(value);
   },
   mark: async (step, value = "1") => {
-    await cacheLayer.set(stepKey(whatsappId, messageId, step), value, "EX", DONE_TTL_SECONDS);
+    const ttl = CONTENT_STEPS.has(step) ? CONTENT_TTL_SECONDS : DONE_TTL_SECONDS;
+    await cacheLayer.set(stepKey(whatsappId, messageId, step), value, "EX", ttl);
   },
   clear: async step => {
     await cacheLayer.del(stepKey(whatsappId, messageId, step));

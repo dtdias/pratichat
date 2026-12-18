@@ -148,12 +148,6 @@ export const runTypebot = async (
           }, timeoutMs).then(r => r.data)
         );
         reply = fromApi(data.sessionId, data);
-        await ticket.update({
-          typebotSessionId: reply.sessionId,
-          typebotStatus: true,
-          useIntegration: true,
-          integrationId: integration.id
-        });
         if (reply.messages.length === 0) {
           // legado: sem mensagens na abertura, a mensagem do cliente vai ao fluxo
           const cont = await api(timeoutMs =>
@@ -169,8 +163,22 @@ export const runTypebot = async (
         );
         reply = fromApi(sessionId, cont);
       }
+      // resposta gravada ANTES de persistir a sessão no ticket: se cair entre as duas, o retry não refaz o startChat
       rawReply = JSON.stringify(reply);
       await steps.mark("typebot_reply", rawReply);
+    }
+
+    // persiste a sessão (idempotente: só grava se o ticket ainda não tem essa sessão)
+    if (rawReply !== null) {
+      const saved: FlowReply = JSON.parse(rawReply);
+      if (saved.sessionId && String(ticket.typebotSessionId) !== saved.sessionId) {
+        await ticket.update({
+          typebotSessionId: saved.sessionId,
+          typebotStatus: true,
+          useIntegration: true,
+          integrationId: integration.id
+        });
+      }
     }
 
     // ---- 2. palavras de reinício e encerramento
