@@ -12,7 +12,7 @@ import Whatsapp from "../../models/Whatsapp";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
-import { processWahaInboundAutomation } from "../TicketServices/WahaInboundAutomationService";
+import { processInboundAutomation } from "./automation";
 import { WhatsAppGateway, WhatsAppGatewayError } from "../WhatsAppGateway";
 import { closeTicketOnCampaignMarker, confirmCampaignReply } from "../CampaignService/campaignReply";
 import { InboundCall, InboundEdit, InboundMessage } from "./types";
@@ -25,10 +25,9 @@ import { InboundCall, InboundEdit, InboundMessage } from "./types";
  * como concluído em `inbound:done:<whatsappId>:<msgId>:<efeito>` (TTL). Um retry com a mensagem
  * já criada refaz só os efeitos que faltaram e não repete os concluídos.
  *
- * TODO(2b): menu de filas (verifyQueue), chatbot de texto, "#", limite do bot, expediente,
- *   saudação, avaliação, integrações N8N/webhook (novo formato DTO). Hoje a automação legada
- *   (processWahaInboundAutomation) é chamada no efeito "automation".
- * TODO(3): OpenAI, Typebot, providers.ts.
+ * Automação (2b, automation/): menu de filas, chatbot de texto, "#", limite do bot, expediente,
+ *   saudação, avaliação e integrações N8N/webhook. Roda no efeito "automation".
+ * TODO(3): OpenAI, Typebot, providers.ts (pontos marcados nas integrações e nas filas).
  */
 
 export interface InboundResult {
@@ -111,9 +110,9 @@ const runEffects = async (
     executed += 1;
   }
 
-  // TODO(2b/3): automações. Hoje só o legado WAHA (saudação/expediente/avaliação).
-  if (!msg.fromMe && !(await isEffectDone(wid, msg.id, EFFECTS.automation))) {
-    await processWahaInboundAutomation({ whatsapp, ticket, body: msg.body });
+  // automação (2b): para o cliente, tudo; para o atendente (fromMe), só o "#" (reset da fila)
+  if (!(await isEffectDone(wid, msg.id, EFFECTS.automation))) {
+    await processInboundAutomation({ companyId, whatsappId: wid, ticketId: ticket.id, msg });
     await markEffectDone(wid, msg.id, EFFECTS.automation);
     executed += 1;
   }

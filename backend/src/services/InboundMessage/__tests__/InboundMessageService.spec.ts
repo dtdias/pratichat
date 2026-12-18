@@ -7,7 +7,7 @@ import CreateOrUpdateContactService from "../../ContactServices/CreateOrUpdateCo
 import FindOrCreateTicketService from "../../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../../MessageServices/CreateMessageService";
 import ShowTicketService from "../../TicketServices/ShowTicketService";
-import { processWahaInboundAutomation } from "../../TicketServices/WahaInboundAutomationService";
+import { processInboundAutomation } from "../automation";
 import { WhatsAppGateway, WhatsAppGatewayError } from "../../WhatsAppGateway";
 import { closeTicketOnCampaignMarker, confirmCampaignReply } from "../../CampaignService/campaignReply";
 import { applyInboundEdit, handleInboundCall, processInboundMessage } from "../InboundMessageService";
@@ -44,8 +44,8 @@ jest.mock("../../ContactServices/CreateOrUpdateContactService", () => ({ __esMod
 jest.mock("../../TicketServices/FindOrCreateTicketService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../MessageServices/CreateMessageService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../TicketServices/ShowTicketService", () => ({ __esModule: true, default: jest.fn() }));
-jest.mock("../../TicketServices/WahaInboundAutomationService", () => ({
-  processWahaInboundAutomation: jest.fn()
+jest.mock("../automation", () => ({
+  processInboundAutomation: jest.fn()
 }));
 jest.mock("../../WhatsAppGateway", () => {
   class WhatsAppGatewayError extends Error {
@@ -114,7 +114,7 @@ describe("processInboundMessage: entrada e dedup", () => {
     expect(r).toEqual({ status: "skipped", reason: "duplicate", messageId: "MSG1", ticketId: 77 });
     expect(FindOrCreateTicketService).not.toHaveBeenCalled();
     expect(confirmCampaignReply).not.toHaveBeenCalled();
-    expect(processWahaInboundAutomation).not.toHaveBeenCalled();
+    expect(processInboundAutomation).not.toHaveBeenCalled();
   });
 
   it("status@broadcast é ignorado", async () => {
@@ -202,7 +202,7 @@ describe("fromMe e fechamento", () => {
     expect(ticket.update).toHaveBeenCalledWith({ fromMe: true });
     expect(cacheLayer.set).toHaveBeenCalledWith("contacts:5:unreads", "0");
     expect(confirmCampaignReply).not.toHaveBeenCalled();
-    expect(processWahaInboundAutomation).not.toHaveBeenCalled();
+    expect((processInboundAutomation as unknown as jest.Mock).mock.calls.filter(c => !c[0].msg.fromMe)).toHaveLength(0);
   });
 
   it("mensagem minha com marcador de campanha (\\u200c) fecha o ticket", async () => {
@@ -273,7 +273,7 @@ describe("citação, mídia e eco de encerramento", () => {
 
   it("automação legada WAHA roda só para mensagem recebida (ponto de extensão 2b/3)", async () => {
     await processInboundMessage(whatsapp, inbound());
-    expect(processWahaInboundAutomation).toHaveBeenCalledWith({ whatsapp, ticket, body: "oi" });
+    expect(processInboundAutomation).toHaveBeenCalledWith(expect.objectContaining({ companyId: 4, whatsappId: 12, ticketId: ticket.id }));
   });
 });
 
