@@ -1,5 +1,5 @@
 import type { WahaSession } from "./WahaClient";
-import { isWahaConfigInSync, mergeWahaSessionConfig } from "./WahaUtils";
+import { mergeWahaSessionConfig, wahaConfigDivergence } from "./WahaUtils";
 
 // Lógica de ciclo de vida da sessão WAHA sem dependências de banco/socket,
 // para ser testada com dublês. O WahaSessionService liga isso ao modelo e ao socket.
@@ -192,11 +192,23 @@ export const ensureWahaSession = async (
     ...(session.config || {}),
     metadata: session.metadata ?? (session.config as any)?.metadata
   };
-  if (isWahaConfigInSync(current, config)) return session;
+  const divergence = wahaConfigDivergence(current, config);
+  if (divergence.critical.length === 0 && divergence.nonCritical.length === 0) return session;
+
+  // Não crítica (retries/metadata) numa sessão CONECTADA: não reinicia agora. O PUT reinicia a sessão
+  // (WAHA), e em deploy isso derrubaria todas as conexões de uma vez. Aplica-se na próxima reconexão.
+  if (divergence.critical.length === 0 && session.status === "WORKING") {
+    log("info", "divergência não crítica numa sessão conectada; aplicada na próxima reconexão", {
+      session: name,
+      fields: divergence.nonCritical
+    });
+    return session;
+  }
 
   log("warn", "webhook do Pratichat divergente; atualizando preservando o restante da config", {
     session: name,
-    status: session.status
+    status: session.status,
+    fields: [...divergence.critical, ...divergence.nonCritical]
   });
   await client.updateSession(name, mergeWahaSessionConfig(session.config, config));
   return client.getSession(name);

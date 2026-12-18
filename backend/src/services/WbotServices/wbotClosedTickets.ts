@@ -9,6 +9,9 @@ import ShowTicketService from "../TicketServices/ShowTicketService";
 import { verifyMessage } from "./wbotMessageListener";
 import TicketTraking from "../../models/TicketTraking";
 import { isWahaProvider } from "../WahaServices/WahaSessionService";
+import { logger } from "../../utils/logger";
+import { errorLogFields } from "../WahaServices/safeError";
+import { runGuarded } from "../../utils/guardAsync";
 
 export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => {
 
@@ -52,7 +55,8 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
       order: [["updatedAt", "DESC"]]
     });
 
-    tickets.forEach(async ticket => {
+    // Cada ticket com runGuarded: um envio WAHA com falha não vira unhandledRejection (cron por minuto)
+    tickets.forEach(ticket => runGuarded("ClosedAllOpenTickets", async () => {
       const showTicket = await ShowTicketService(ticket.id, companyId);
       const whatsapp = await Whatsapp.findByPk(showTicket?.whatsappId);
       const ticketTraking = await TicketTraking.findOne({
@@ -112,10 +116,10 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
           }
         }
       }
-    });
+    }));
 
   } catch (e: any) {
-    console.log('e', e)
+    logger.error({ where: "ClosedAllOpenTickets", ...errorLogFields(e) }, "[cron] ClosedAllOpenTickets falhou ao listar tickets");
   }
 
 }

@@ -7,6 +7,7 @@ import Whatsapp from "./models/Whatsapp";
 import { getIO } from "./libs/socket";
 import { logger } from "./utils/logger";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
+import { runGuarded } from "./utils/guardAsync";
 
 
 export const TransferTicketQueue = async (): Promise<void> => {
@@ -24,8 +25,9 @@ export const TransferTicketQueue = async (): Promise<void> => {
 
   });
 
-  // varrer os tickets e verificar se algum deles está com o tempo estourado
-  tickets.forEach(async ticket => {
+  // varrer os tickets e verificar se algum deles está com o tempo estourado.
+  // Cada ticket roda com runGuarded: erro de um ticket não vira unhandledRejection.
+  tickets.forEach(ticket => runGuarded("TransferTicketQueue", async () => {
 
 
 
@@ -76,7 +78,7 @@ export const TransferTicketQueue = async (): Promise<void> => {
     }
 
 
-  });
+  }));
 
 
 }

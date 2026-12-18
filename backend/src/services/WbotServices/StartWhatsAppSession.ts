@@ -6,6 +6,7 @@ import wbotMonitor from "./wbotMonitor";
 import { logger } from "../../utils/logger";
 import * as Sentry from "@sentry/node";
 import { isWahaProvider, startWahaSession } from "../WahaServices/WahaSessionService";
+import { sanitizeError, toSentryError } from "../WahaServices/safeError";
 
 export const StartWhatsAppSession = async (
   whatsapp: Whatsapp,
@@ -15,8 +16,9 @@ export const StartWhatsAppSession = async (
     try {
       await startWahaSession(whatsapp, companyId);
     } catch (err) {
-      Sentry.captureException(err);
-      logger.error(err);
+      // WAHA: resumo sanitizado (o erro do axios leva X-Api-Key em config.headers)
+      Sentry.captureException(toSentryError(err));
+      logger.error(sanitizeError(err), "[WAHA] falha ao iniciar sessão");
     }
     return;
   }

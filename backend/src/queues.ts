@@ -29,6 +29,8 @@ import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import { isWahaProvider } from "./services/WahaServices/WahaSessionService";
+import { errorLogFields, toSentryError } from "./services/WahaServices/safeError";
+import { logBackgroundError } from "./utils/guardAsync";
 
 
 const nodemailer = require('nodemailer');
@@ -75,6 +77,15 @@ export const sendScheduledMessages = new BullQueue(
 
 export const campaignQueue = new BullQueue("CampaignQueue", connection);
 
+// Erro de conexão/Redis da fila sem listener vira exceção não tratada (o EventEmitter relança 'error').
+// O listener só registra (resumo sanitizado): o Bull reconecta sozinho.
+[userMonitor, queueMonitor, messageQueue, scheduleMonitor, sendScheduledMessages, campaignQueue].forEach(
+  queue =>
+    queue.on("error", (err: unknown) =>
+      logger.error({ queue: queue.name, ...errorLogFields(err) }, "[Bull] erro na fila")
+    )
+);
+
 async function handleSendMessage(job) {
   try {
     const { data } = job;
@@ -89,7 +100,7 @@ async function handleSendMessage(job) {
 
     await SendMessage(whatsapp, messageData);
   } catch (e: any) {
-    Sentry.captureException(e);
+    Sentry.captureException(toSentryError(e));
     logger.error("MessageQueue -> SendMessage: error", e.message);
     throw e;
   }
@@ -193,27 +204,29 @@ async function handleSendMessage(job) {
       });
     });
   } catch (e: any) {
-    Sentry.captureException(e);
+    Sentry.captureException(toSentryError(e));
     logger.error("SearchForQueue -> VerifyQueue: error", e.message);
     throw e;
   }
 }; */}
 
+// Cron job: o callback é async e ninguém aguarda. Erro não tratado aqui vira unhandledRejection
+// (derruba o processo no Node 22). Por isso tudo é capturado e só registrado (sem relançar).
+// Com limite de taxa (1 registro por tarefa a cada 60 s; o excedente conta em suppressed).
+const logCronError = (where: string, e: unknown) => {
+  logBackgroundError(where, e);
+};
+
 async function handleCloseTicketsAutomatic() {
   const job = new CronJob('*/1 * * * *', async () => {
-    const companies = await Company.findAll();
-    companies.map(async c => {
-
-      try {
-        const companyId = c.id;
-        await ClosedAllOpenTickets(companyId);
-      } catch (e: any) {
-        Sentry.captureException(e);
-        logger.error("ClosedAllOpenTickets -> Verify: error", e.message);
-        throw e;
-      }
-
-    });
+    try {
+      const companies = await Company.findAll();
+      companies.forEach(c => {
+        ClosedAllOpenTickets(c.id).catch(e => logCronError("ClosedAllOpenTickets", e));
+      });
+    } catch (e) {
+      logCronError("ClosedAllOpenTickets: listar empresas", e);
+    }
   });
   job.start()
 }
@@ -248,7 +261,7 @@ async function handleVerifySchedules(job) {
       }));
     }
   } catch (e: any) {
-    Sentry.captureException(e);
+    Sentry.captureException(toSentryError(e));
     logger.error("SendScheduledMessage -> Verify: error", e.message);
     throw e;
   }
@@ -263,7 +276,7 @@ async function handleSendScheduledMessage(job) {
   try {
     scheduleRecord = await Schedule.findByPk(schedule.id);
   } catch (e) {
-    Sentry.captureException(e);
+    Sentry.captureException(toSentryError(e));
     logger.info(`Erro ao tentar consultar agendamento: ${schedule.id}`);
   }
 
@@ -290,7 +303,7 @@ async function handleSendScheduledMessage(job) {
     logger.info(`Mensagem agendada enviada para: ${schedule.contact.name}`);
     sendScheduledMessages.clean(15000, "completed");
   } catch (e: any) {
-    Sentry.captureException(e);
+    Sentry.captureException(toSentryError(e));
     await scheduleRecord?.update({
       status: "ERRO"
     });
@@ -339,7 +352,7 @@ async function handleVerifyCampaigns(job) {
         { where: { id: campaign.id, status: "PROGRAMADA" } }
       );
     } catch (err: any) {
-      Sentry.captureException(err);
+      Sentry.captureException(toSentryError(err));
     }
   }
 }
@@ -607,7 +620,7 @@ async function handleProcessCampaign(job) {
       }
     }
   } catch (err: any) {
-    Sentry.captureException(err);
+    Sentry.captureException(toSentryError(err));
     logger.error(`campaignQueue -> ProcessCampaign -> error: ${err.message}`);
     throw err;
   }
@@ -691,7 +704,7 @@ async function handlePrepareContact(job) {
 
     await verifyAndFinalizeCampaign(campaign);
   } catch (err: any) {
-    Sentry.captureException(err);
+    Sentry.captureException(toSentryError(err));
     logger.error(`campaignQueue -> PrepareContact -> error: ${err.message}`);
     throw err;
   }
@@ -804,7 +817,7 @@ async function handleDispatchCampaign(job) {
       `Campanha enviada para: Campanha=${campaignId};Contato=${campaignShipping.contact.name}`
     );
   } catch (err: any) {
-    Sentry.captureException(err);
+    Sentry.captureException(toSentryError(err));
     logger.error(err.message);
     console.log(err.stack);
     throw err;
@@ -822,19 +835,22 @@ async function handleLoginStatus(job) {
       await user.update({ online: false });
       logger.info(`Usuário passado para offline: ${item.id}`);
     } catch (e: any) {
-      Sentry.captureException(e);
+      Sentry.captureException(toSentryError(e));
     }
   }
 }
 
 
+// Por empresa: o erro é registrado aqui e não vira unhandledRejection (ver logCronError).
+const guardInvoice = (companyId: number, work: () => Promise<unknown>): Promise<unknown> =>
+  work().catch(e => logCronError(`handleInvoiceCreate: empresa ${companyId}`, e));
+
 async function handleInvoiceCreate() {
   logger.info("Iniciando geração de boletos");
   const job = new CronJob('*/5 * * * * *', async () => {
-
-
+    try {
     const companies = await Company.findAll();
-    companies.map(async c => {
+    companies.map(c => guardInvoice(c.id, async () => {
       var dueDate = c.dueDate;
       const date = moment(dueDate).format();
       const timestamp = moment().format();
@@ -898,7 +914,10 @@ async function handleInvoiceCreate() {
 
       }
 
-    });
+    }));
+    } catch (e) {
+      logCronError("handleInvoiceCreate: listar empresas", e);
+    }
   });
   job.start()
 }

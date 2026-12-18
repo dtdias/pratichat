@@ -9,13 +9,18 @@ import * as Sentry from "@sentry/node";
 import "./database";
 import uploadConfig from "./config/upload";
 import AppError from "./errors/AppError";
-import { errorLogFields, sanitizeError } from "./services/WahaServices/safeError";
+import { errorLogFields, sanitizeError, scrubSentryEvent } from "./services/WahaServices/safeError";
 import routes from "./routes";
 import { logger } from "./utils/logger";
 import { messageQueue, sendScheduledMessages } from "./queues";
 import bodyParser from 'body-parser';
 
-Sentry.init({ dsn: process.env.SENTRY_DSN });
+// beforeSend: o errorHandler do Sentry captura o erro bruto (axios com X-Api-Key em config.headers).
+// Remove cabeçalhos/config/cookies e redige segredos conhecidos antes de qualquer envio.
+Sentry.init({
+  dsn: process.env.SENTRY_DSN,
+  beforeSend: event => scrubSentryEvent(event)
+});
 
 const app = express();
 
