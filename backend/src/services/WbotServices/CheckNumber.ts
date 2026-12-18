@@ -75,12 +75,16 @@ const CheckContactNumber = async (
 export const CheckWhatsappNumber = async (
   number: string,
   companyId: number,
-  whatsapp?: Whatsapp
+  whatsapp?: Whatsapp,
+  opts: { interactive?: boolean } = {}
 ): Promise<{ valid: boolean; number: string }> => {
   const connection = whatsapp ?? (await GetDefaultWhatsApp(companyId));
 
   if (isWahaProvider(connection)) {
-    const result = await WhatsAppGateway.checkExists(connection, number);
+    // interactive: request do usuário (preflight + timeout curto); importação em lote não
+    const result = await WhatsAppGateway.checkExists(connection, number, {
+      interactive: Boolean(opts.interactive)
+    });
     return {
       valid: result.exists,
       number: result.exists && result.chatId ? digitsOf(result.chatId) : digitsOf(number)

@@ -101,18 +101,18 @@ describe("timeouts e checagem prévia (interactive)", () => {
 
   it("interactive usa WAHA_INTERACTIVE_TIMEOUT_MS e checa a sessão antes", async () => {
     process.env.WAHA_INTERACTIVE_TIMEOUT_MS = "1234";
-    method("getSessionStatus").mockResolvedValue({ name: SESSION, status: "WORKING" });
+    method("getSession").mockResolvedValue({ name: SESSION, status: "WORKING" });
     method("checkExists").mockResolvedValue({ numberExists: true, chatId: "5511999990000@c.us" });
 
     const result = await WhatsAppGateway.checkExists(waha, "5511999990000", { interactive: true });
 
-    expect(method("getSessionStatus")).toHaveBeenCalledWith(SESSION, 1234);
+    expect(method("getSession")).toHaveBeenCalledWith(SESSION, 1234);
     expect(method("checkExists")).toHaveBeenCalledWith(SESSION, "5511999990000", 1234);
     expect(result.exists).toBe(true);
   });
 
   it("interactive com sessão não WORKING responde sem chamar check-exists", async () => {
-    method("getSessionStatus").mockResolvedValue({ name: SESSION, status: "FAILED" });
+    method("getSession").mockResolvedValue({ name: SESSION, status: "FAILED" });
 
     const promise = WhatsAppGateway.checkExists(waha, "5511999990000", { interactive: true });
     await expect(promise).rejects.toBeInstanceOf(WhatsAppGatewayError);
@@ -124,7 +124,7 @@ describe("timeouts e checagem prévia (interactive)", () => {
   });
 
   it("interactive com sessão inexistente (404 no status) vira WAHA_SESSION_NOT_FOUND", async () => {
-    method("getSessionStatus").mockRejectedValue(
+    method("getSession").mockRejectedValue(
       Object.assign(new Error("404"), { response: { status: 404, data: {} } })
     );
 
@@ -134,7 +134,7 @@ describe("timeouts e checagem prévia (interactive)", () => {
   });
 
   it("interactive em foto: sessão caída lança (não devolve null)", async () => {
-    method("getSessionStatus").mockResolvedValue({ name: SESSION, status: "STOPPED" });
+    method("getSession").mockResolvedValue({ name: SESSION, status: "STOPPED" });
 
     await expect(
       WhatsAppGateway.getProfilePicture(waha, "5511999990000", { interactive: true })

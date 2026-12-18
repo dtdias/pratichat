@@ -172,7 +172,7 @@ const ensureWorking = async (session: string, timeout: number): Promise<void> =>
   let info: any;
   try {
     info = await run(session, "getSessionStatus", () =>
-      new WahaClient().getSessionStatus(session, timeout)
+      new WahaClient().getSession(session, timeout)
     );
   } catch (error) {
     if (error instanceof WhatsAppGatewayError && error.status === 404) {

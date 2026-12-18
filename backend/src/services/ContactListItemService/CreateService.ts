@@ -37,7 +37,7 @@ const CreateService = async (data: Data): Promise<ContactListItem> => {
   });
 
   try {
-    const response = await CheckWhatsappNumber(record.number, record.companyId);
+    const response = await CheckWhatsappNumber(record.number, record.companyId, undefined, { interactive: true });
     record.isWhatsappValid = response.valid;
     record.number = response.number;
     await record.save();

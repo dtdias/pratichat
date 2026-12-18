@@ -57,8 +57,9 @@ class WahaClient {
     return data;
   }
 
-  async getSession(name: string): Promise<WahaSession> {
-    const { data } = await this.http.get(wahaUrl(`sessions/${encodeURIComponent(name)}`));
+  // timeout opcional: caminho interativo usa o status rápido antes de consultas caras
+  async getSession(name: string, timeout?: number): Promise<WahaSession> {
+    const { data } = await this.http.get(wahaUrl(`sessions/${encodeURIComponent(name)}`), { timeout });
     return data;
   }
 
@@ -239,15 +240,6 @@ class WahaClient {
       wahaUrl(`${encodeURIComponent(session)}/calls/reject`),
       { from, id: callId }
     );
-  }
-
-  // Status rápido da sessão (GET /api/sessions/{name} responde em ~60 ms, mesmo com sessão caída)
-  async getSessionStatus(name: string, timeout?: number): Promise<WahaSession> {
-    const { data } = await this.http.get(
-      wahaUrl(`sessions/${encodeURIComponent(name)}`),
-      { timeout }
-    );
-    return data;
   }
 }
 
