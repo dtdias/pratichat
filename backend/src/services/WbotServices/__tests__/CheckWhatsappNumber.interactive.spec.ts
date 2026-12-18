@@ -2,6 +2,9 @@ import GetDefaultWhatsApp from "../../../helpers/GetDefaultWhatsApp";
 import { WhatsAppGateway } from "../../WhatsAppGateway";
 import { CheckWhatsappNumber } from "../CheckNumber";
 
+jest.mock("../../../utils/logger", () => ({
+  logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() }
+}));
 jest.mock("../../../helpers/GetDefaultWhatsApp");
 jest.mock("../../../libs/wbot", () => ({ getWbot: jest.fn() }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({

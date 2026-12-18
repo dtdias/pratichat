@@ -8,6 +8,9 @@ jest.mock("../../WahaServices/WahaSessionService", () => ({
   isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha"
 }));
 jest.mock("../../WahaServices/WahaClient");
+jest.mock("../../../utils/logger", () => ({
+  logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() }
+}));
 
 const waha = { id: 12, companyId: 4, provider: "waha" };
 const legacy = { id: 7, companyId: 4, provider: "baileys" };

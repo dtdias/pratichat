@@ -7,8 +7,12 @@ import Company from "./models/Company";
 import { startQueueProcess } from "./queues";
 import { TransferTicketQueue } from "./wbotTransferTicketQueue";
 import cron from "node-cron";
+import { startWahaInboundProcessing } from "./services/WahaServices/wahaInboundProcessor";
 
 const server = app.listen(process.env.PORT, async () => {
+  // Workers da entrada WAHA: fila por shard (concorrência 1) com retry em linha
+  startWahaInboundProcessing();
+
   const companies = await Company.findAll();
   const allPromises: any[] = [];
   companies.map(async c => {

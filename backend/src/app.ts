@@ -9,6 +9,7 @@ import * as Sentry from "@sentry/node";
 import "./database";
 import uploadConfig from "./config/upload";
 import AppError from "./errors/AppError";
+import { errorLogFields, sanitizeError } from "./services/WahaServices/safeError";
 import routes from "./routes";
 import { logger } from "./utils/logger";
 import { messageQueue, sendScheduledMessages } from "./queues";
@@ -42,11 +43,12 @@ app.use(Sentry.Handlers.errorHandler());
 
 app.use(async (err: Error, req: Request, res: Response, _: NextFunction) => {
   if (err instanceof AppError) {
-    logger.warn(err);
+    logger.warn(sanitizeError(err));
     return res.status(err.statusCode).json({ error: err.message });
   }
 
-  logger.error(err);
+  // resumo sem config/headers: erros do axios (WAHA) levam a X-Api-Key em config.headers
+  logger.error(errorLogFields(err));
   return res.status(500).json({ error: "Internal server error" });
 });
 
