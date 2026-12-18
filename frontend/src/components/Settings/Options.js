@@ -98,12 +98,12 @@ export default function Options(props) {
   //const [tokenixcType, setTokenIxcType] = useState("");
   //const [loadingTokenIxcType, setLoadingTokenIxcType] = useState(false);
 
-  //const [ipmkauthType, setIpMkauthType] = useState("");
-  //const [loadingIpMkauthType, setLoadingIpMkauthType] = useState(false);
-  //const [clientidmkauthType, setClientIdMkauthType] = useState("");
-  //const [loadingClientIdMkauthType, setLoadingClientIdMkauthType] = useState(false);
-  //const [clientsecretmkauthType, setClientSecrectMkauthType] = useState("");
-  //const [loadingClientSecrectMkauthType, setLoadingClientSecrectMkauthType] = useState(false);
+  const [ipmkauthType, setIpMkauthType] = useState("");
+  const [loadingIpMkauthType, setLoadingIpMkauthType] = useState(false);
+  const [clientidmkauthType, setClientIdMkauthType] = useState("");
+  const [loadingClientIdMkauthType, setLoadingClientIdMkauthType] = useState(false);
+  const [clientsecretmkauthType, setClientSecrectMkauthType] = useState("");
+  const [loadingClientSecrectMkauthType, setLoadingClientSecrectMkauthType] = useState(false);
 
   const [asaasType, setAsaasType] = useState("");
   const [loadingAsaasType, setLoadingAsaasType] = useState(false);
@@ -174,20 +174,20 @@ export default function Options(props) {
         setTokenIxcType(tokenixcType.value);
       }*/}
 
-      {/*const ipmkauthType = settings.find((s) => s.key === "ipmkauth");
+      const ipmkauthType = settings.find((s) => s.key === "ipmkauth");
       if (ipmkauthType) {
         setIpMkauthType(ipmkauthType.value);
-      }*/}
+      }
 
-     {/* const clientidmkauthType = settings.find((s) => s.key === "clientidmkauth");
+      const clientidmkauthType = settings.find((s) => s.key === "clientidmkauth");
       if (clientidmkauthType) {
         setClientIdMkauthType(clientidmkauthType.value);
-      }*/}
+      }
 
-      {/*const clientsecretmkauthType = settings.find((s) => s.key === "clientsecretmkauth");
+      const clientsecretmkauthType = settings.find((s) => s.key === "clientsecretmkauth");
       if (clientsecretmkauthType) {
         setClientSecrectMkauthType(clientsecretmkauthType.value);
-      }*/}
+      }
 
       const asaasType = settings.find((s) => s.key === "asaas");
       if (asaasType) {
@@ -327,6 +327,8 @@ export default function Options(props) {
     setLoadingTokenIxcType(false);
   }
 
+*/}
+
   async function handleChangeIpMkauth(value) {
     setIpMkauthType(value);
     setLoadingIpMkauthType(true);
@@ -358,7 +360,7 @@ export default function Options(props) {
     });
     toast.success("Operação atualizada com sucesso.");
     setLoadingClientSecrectMkauthType(false);
-  }*/}
+  }
 
   async function handleChangeAsaas(value) {
     setAsaasType(value);
@@ -611,8 +613,8 @@ export default function Options(props) {
           </FormControl>
         </Grid>
       </Grid>*/}
-      {/*-----------------MK-AUTH DESATIVADO 4.6.5-----------------*/}
-      {/*<Grid spacing={3} container
+      {/*-----------------MK-AUTH-----------------*/}
+      <Grid spacing={3} container
         style={{ marginBottom: 10 }}>
         <Tabs
           indicatorColor="primary"
@@ -667,6 +669,7 @@ export default function Options(props) {
             <TextField
               id="clientsecretmkauth"
               name="clientsecretmkauth"
+              type="password"
               margin="dense"
               label="Client Secret"
               variant="outlined"
@@ -681,7 +684,7 @@ export default function Options(props) {
             </FormHelperText>
           </FormControl>
         </Grid>
-      </Grid>*/}
+      </Grid>
       {/*-----------------ASAAS-----------------*/}
       <Grid spacing={3} container
         style={{ marginBottom: 10 }}>

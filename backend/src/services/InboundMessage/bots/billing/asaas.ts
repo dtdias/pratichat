@@ -11,6 +11,8 @@ import { BillingHttp, asaasBaseUrl, asaasTimeoutMs, isTransientHttpError, safeHt
 export type PlanItem =
   | { kind: "text"; text: string }
   | { kind: "qr"; payload: string }
+  /** desbloqueio de confiança (MK-Auth): AÇÃO no ERP, executada no máximo uma vez */
+  | { kind: "unlock"; uuid: string }
   | { kind: "close" };
 
 export const NOT_FOUND_TEXT =
@@ -92,7 +94,7 @@ export const buildAsaasPlan = async (cpf: string, d: AsaasDeps, fmt: (t: string)
     items.push(text("Este é o *PIX Copia e Cola*"), text(`${pix.payload}`), { kind: "qr", payload: String(pix.payload) });
 
     const barcode = await get(d, `/payments/${invoice.id}/identificationField`);
-    if (barcode?.errors?.code !== "invalid_action") {
+    if (barcode?.errors?.code !== "invalid_action" && barcode?.identificationField) {
       items.push(text("Este é o *Código de Barras*!"), text(`${barcode.identificationField}`));
     }
     items.push(text(FINISH_TEXT), { kind: "close" });

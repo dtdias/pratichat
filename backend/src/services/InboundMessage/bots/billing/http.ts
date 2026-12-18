@@ -6,7 +6,10 @@ import axios from "axios";
  */
 
 export interface BillingHttp {
-  get(url: string, opts: { params?: Record<string, unknown>; headers?: Record<string, string>; timeoutMs: number }): Promise<{ data: any }>;
+  get(
+    url: string,
+    opts: { params?: Record<string, unknown>; headers?: Record<string, string>; auth?: { username: string; password: string }; timeoutMs: number }
+  ): Promise<{ data: any }>;
 }
 
 export const defaultBillingHttp: BillingHttp = {
@@ -14,6 +17,7 @@ export const defaultBillingHttp: BillingHttp = {
     axios.get(url, {
       params: opts.params,
       headers: opts.headers,
+      auth: opts.auth,
       timeout: opts.timeoutMs
     })
 };
