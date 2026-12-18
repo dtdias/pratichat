@@ -1,9 +1,21 @@
 import * as Sentry from "@sentry/node";
+import { logger } from "../../utils/logger";
 import Whatsapp from "../../models/Whatsapp";
 import { getIO } from "../../libs/socket";
 import WahaClient, { WahaSession } from "./WahaClient";
 import {
+  ensureWahaSession,
+  isWahaNotFound,
+  startWahaSessionFlow,
+  resolveTimeoutStatus,
+  watchWahaQrCode,
+  WahaLog,
+  WahaQrMonitors
+} from "./WahaLifecycle";
+import {
+  buildWahaSessionConfig,
   getWahaChatId,
+  getWahaFailureReason,
   getWahaSessionName,
   mapWahaStatus
 } from "./WahaUtils";
@@ -12,6 +24,13 @@ export const isWahaProvider = (whatsapp: Pick<Whatsapp, "provider">): boolean =>
   whatsapp.provider === "waha";
 
 export { getWahaChatId, getWahaSessionName, mapWahaStatus };
+
+const QR_WATCH_INTERVAL_MS = Number(process.env.WAHA_QR_REFRESH_MS || 15000);
+const QR_WATCH_MAX_MS = Number(process.env.WAHA_QR_WATCH_MAX_MS || 5 * 60 * 1000);
+
+const wahaLog: WahaLog = (level, message, context = {}) => {
+  logger[level](context, `[WAHA] ${message}`);
+};
 
 const emitSession = async (whatsapp: Whatsapp): Promise<void> => {
   const io = getIO();
@@ -42,48 +61,158 @@ export const updateWahaSession = async (
   return whatsapp;
 };
 
-const getSessionConfig = (whatsapp: Whatsapp): Record<string, unknown> => ({
-  client: { deviceName: "Pratichat", browserName: "Chrome" },
-  metadata: {
-    "pratichat.companyId": String(whatsapp.companyId),
-    "pratichat.whatsappId": String(whatsapp.id)
-  },
-  webhooks: [
-    {
-      url: process.env.WAHA_WEBHOOK_URL || "http://backend:8081/webhooks/waha",
-      events: [
-        "session.status",
-        "message.any",
-        "message.ack",
-        "message.edited",
-        "message.revoked",
-        "message.reaction"
-      ],
-      ...(process.env.WAHA_WEBHOOK_SECRET
-        ? {
-            customHeaders: [
-              {
-                name: "X-WAHA-Webhook-Secret",
-                value: process.env.WAHA_WEBHOOK_SECRET
-              }
-            ]
-          }
-        : {})
-    }
-  ],
-  ignore: { status: true, groups: false, broadcast: true }
-});
+const qrMonitors = new WahaQrMonitors();
 
-const ensureSession = async (
-  client: WahaClient,
-  whatsapp: Whatsapp
-): Promise<WahaSession> => {
-  const name = getWahaSessionName(whatsapp);
+// Escritas de start/reset/stop/webhook de uma conexão, serializadas com o monitor.
+export const runWahaWrite = (
+  whatsappId: number,
+  write: () => Promise<void>
+): Promise<void> => qrMonitors.guardedWrite(whatsappId, null, write);
+
+// Grava o QR só se a conexão ainda estiver em qrcode, o QR não for vazio e não for igual ao atual.
+// Assim um QR vazio ou um QR antigo nunca sobrescreve o que já está no banco.
+export const applyWahaQrCode = async (whatsappId: number, qrcode: string): Promise<boolean> => {
+  if (!qrcode) return false;
+  const current = await Whatsapp.findByPk(whatsappId);
+  if (!current || current.status !== "qrcode" || current.qrcode === qrcode) return false;
+  await current.update({ qrcode });
+  await emitSession(current);
+  return true;
+};
+
+// Monitor em background (não bloqueia a resposta HTTP). Mantém o QR atualizado no banco e no
+// socket enquanto a sessão estiver em SCAN_QR_CODE. Cada chamada troca a geração: o monitor
+// anterior sai em silêncio. Se o prazo estourar, a conexão vai para DISCONNECTED com QR vazio
+// e o log pede "Novo QR code" (a escolha evita deixar um status qrcode sem QR válido).
+const followWahaQrCode = (whatsappId: number, companyId: number): void => {
+  const token = qrMonitors.begin(whatsappId);
+  qrMonitors.markLive(whatsappId);
+  const isActive = () => qrMonitors.isCurrent(whatsappId, token);
+  const write = (fn: () => Promise<void>) => qrMonitors.guardedWrite(whatsappId, token, fn);
+  const client = new WahaClient();
+  const name = getWahaSessionName({ id: whatsappId, companyId });
+
+  watchWahaQrCode({
+    isActive,
+    getStatus: async () => {
+      const session = await client.getSession(name);
+      if (session.status === "FAILED") {
+        wahaLog("error", "sessão WAHA em FAILED", {
+          session: name,
+          reason: getWahaFailureReason(session)
+        });
+      }
+      return session.status;
+    },
+    getQr: () => client.getQrCode(name),
+    onStatus: status =>
+      write(async () => {
+        const current = await Whatsapp.findByPk(whatsappId);
+        if (!current) return;
+        if (mapWahaStatus(status) === "qrcode") {
+          // Não toca em qrcode: o QR vem por onQr.
+          await current.update({ status: "qrcode" });
+          await emitSession(current);
+          return;
+        }
+        await updateWahaSession(current, { status });
+      }),
+    onQr: qrcode => write(async () => {
+      await applyWahaQrCode(whatsappId, qrcode);
+    }),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    now: () => Date.now(),
+    intervalMs: QR_WATCH_INTERVAL_MS,
+    maxMs: QR_WATCH_MAX_MS,
+    log: wahaLog
+  })
+    .then(async result => {
+      wahaLog("info", "monitor de QR encerrado", { session: name, result });
+      if (result !== "timeout") return;
+      await write(async () => {
+        const current = await Whatsapp.findByPk(whatsappId);
+        if (!current || current.status !== "qrcode") return;
+        // Antes de desconectar, confere o estado real: se o WAHA já está WORKING, conecta.
+        const last = await client.getSession(name).catch(() => null);
+        if (resolveTimeoutStatus(last?.status) === "CONNECTED") {
+          await updateWahaSession(current, { status: "WORKING" });
+          wahaLog("info", "prazo do monitor expirou, mas a sessão está WORKING; conectada", { session: name });
+          return;
+        }
+        await current.update({ status: "DISCONNECTED", qrcode: "" });
+        await emitSession(current);
+        wahaLog("warn", "QR expirou sem leitura no prazo do monitor; clique em Novo QR code", {
+          session: name,
+          wahaStatus: last?.status ?? null
+        });
+      });
+    })
+    .catch(error => {
+      wahaLog("error", "monitor de QR falhou", {
+        session: name,
+        error: String(error?.message || error)
+      });
+      Sentry.captureException(error);
+    })
+    .finally(() => {
+      if (isActive()) qrMonitors.clearLive(whatsappId);
+    });
+};
+
+// Start/reset: invalida o monitor anterior e marca a conexão como ocupada (transição) até o
+// fim do fluxo. Durante a transição o webhook não grava quedas (STOPPED etc.).
+const runWahaStart = async (whatsapp: Whatsapp, logoutFirst: boolean): Promise<void> => {
+  qrMonitors.cancel(whatsapp.id);
+  qrMonitors.enterTransition(whatsapp.id);
   try {
-    return await client.getSession(name);
+    await runWahaStartFlow(whatsapp, logoutFirst);
+  } finally {
+    qrMonitors.exitTransition(whatsapp.id);
+  }
+};
+
+const runWahaStartFlow = async (whatsapp: Whatsapp, logoutFirst: boolean): Promise<void> => {
+  const client = new WahaClient();
+  const name = getWahaSessionName(whatsapp);
+  const config = buildWahaSessionConfig(whatsapp);
+
+  await runWahaWrite(whatsapp.id, async () => {
+    await whatsapp.update({ status: "OPENING", qrcode: "" });
+    await emitSession(whatsapp);
+  });
+
+  try {
+    if (logoutFirst) {
+      await ensureWahaSession(client, name, config, wahaLog);
+      try {
+        await client.logoutSession(name);
+      } catch (error: any) {
+        if (!isWahaNotFound(error)) {
+          wahaLog("warn", "logout da sessão falhou; seguindo para start", {
+            session: name,
+            httpStatus: error?.response?.status
+          });
+        }
+      }
+    }
+
+    const session = await startWahaSessionFlow(client, name, config, wahaLog);
+    await runWahaWrite(whatsapp.id, async () => {
+      await updateWahaSession(whatsapp, session);
+    });
+    followWahaQrCode(whatsapp.id, whatsapp.companyId);
   } catch (error: any) {
-    if (error?.response?.status !== 404) throw error;
-    return client.createSession(name, getSessionConfig(whatsapp));
+    wahaLog("error", "falha ao iniciar sessão WAHA", {
+      session: name,
+      httpStatus: error?.response?.status,
+      detail: error?.response?.data?.message || String(error?.message || error)
+    });
+    await runWahaWrite(whatsapp.id, async () => {
+      await whatsapp.update({ status: "DISCONNECTED" });
+      await emitSession(whatsapp);
+    });
+    Sentry.captureException(error);
+    throw error;
   }
 };
 
@@ -91,61 +220,41 @@ export const startWahaSession = async (
   whatsapp: Whatsapp,
   _companyId: number
 ): Promise<void> => {
-  const client = new WahaClient();
-  const name = getWahaSessionName(whatsapp);
-
-  await whatsapp.update({ status: "OPENING", qrcode: "" });
-  await emitSession(whatsapp);
-
-  try {
-    await ensureSession(client, whatsapp);
-    const session = await client.startSession(name);
-    await updateWahaSession(whatsapp, session);
-
-    if (session.status === "SCAN_QR_CODE") {
-      const qrcode = await client.getQrCode(name);
-      await whatsapp.update({ status: "qrcode", qrcode });
-      await emitSession(whatsapp);
-    }
-  } catch (error) {
-    await whatsapp.update({ status: "DISCONNECTED" });
-    await emitSession(whatsapp);
-    Sentry.captureException(error);
-    throw error;
-  }
+  await runWahaStart(whatsapp, false);
 };
 
 export const resetWahaSession = async (whatsapp: Whatsapp): Promise<void> => {
-  const client = new WahaClient();
-  const name = getWahaSessionName(whatsapp);
-  try {
-    await client.logoutSession(name);
-  } catch (error: any) {
-    if (error?.response?.status !== 404) throw error;
-  }
-  await whatsapp.update({ status: "OPENING", qrcode: "" });
-  await emitSession(whatsapp);
-  await client.startSession(name);
+  await runWahaStart(whatsapp, true);
 };
 
 export const stopWahaSession = async (whatsapp: Whatsapp): Promise<void> => {
+  qrMonitors.cancel(whatsapp.id);
   const client = new WahaClient();
   try {
     await client.stopSession(getWahaSessionName(whatsapp));
   } catch (error: any) {
-    if (error?.response?.status !== 404) throw error;
+    if (!isWahaNotFound(error)) throw error;
   }
-  await whatsapp.update({ status: "DISCONNECTED", qrcode: "" });
-  await emitSession(whatsapp);
+  await runWahaWrite(whatsapp.id, async () => {
+    await whatsapp.update({ status: "DISCONNECTED", qrcode: "" });
+    await emitSession(whatsapp);
+  });
 };
 
 export const deleteWahaSession = async (whatsapp: Whatsapp): Promise<void> => {
+  qrMonitors.cancel(whatsapp.id);
   const client = new WahaClient();
   try {
     await client.deleteSession(getWahaSessionName(whatsapp));
   } catch (error: any) {
-    if (error?.response?.status !== 404) throw error;
+    if (!isWahaNotFound(error)) throw error;
   }
 };
 
 export const getWahaClient = (): WahaClient => new WahaClient();
+
+// Conexão ocupada (start/reset em andamento ou monitor vivo): o webhook usa para não gravar quedas.
+export const isWahaBusy = (whatsappId: number): boolean => qrMonitors.isBusy(whatsappId);
+
+// Exposto para testes de cancelamento sem depender de timers.
+export const __qrMonitorsForTests = qrMonitors;

@@ -9,7 +9,15 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
 import WahaClient from "./WahaClient";
-import { getWahaSessionName, updateWahaSession } from "./WahaSessionService";
+import {
+  applyWahaQrCode,
+  getWahaSessionName,
+  isWahaBusy,
+  runWahaWrite,
+  updateWahaSession
+} from "./WahaSessionService";
+import { shouldIgnoreWebhookStatus } from "./WahaLifecycle";
+import { getWahaFailureReason } from "./WahaUtils";
 import { processWahaInboundAutomation } from "../TicketServices/WahaInboundAutomationService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -178,17 +186,26 @@ export const processWahaWebhook = async (
 ): Promise<void> => {
   try {
     if (event === "session.status") {
-      await updateWahaSession(whatsapp, payload);
-      if (payload.status === "SCAN_QR_CODE") {
-        const qrcode = await client.getQrCode(getWahaSessionName(whatsapp));
-        await whatsapp.update({ status: "qrcode", qrcode });
-        getIO()
-          .to(`company-${whatsapp.companyId}-mainchannel`)
-          .emit(`company-${whatsapp.companyId}-whatsappSession`, {
-            action: "update",
-            session: whatsapp
-          });
+      const status = payload.status as string | undefined;
+      const sessionName = getWahaSessionName(whatsapp);
+      if (status === "FAILED") {
+        logger.error({ session: sessionName, reason: getWahaFailureReason(payload) }, "[WAHA] sessão em FAILED (webhook)");
       }
+      // Durante start/reset (ou com monitor vivo), queda/transitório não é gravado: o fluxo decide.
+      if (shouldIgnoreWebhookStatus(status, isWahaBusy(whatsapp.id))) {
+        logger.info({ session: sessionName, status }, "[WAHA] webhook de queda ignorado: start/reset/monitor em andamento");
+        return;
+      }
+      await runWahaWrite(whatsapp.id, async () => {
+        // Instância recarregada: nunca emite um estado (ou QR) antigo.
+        const current = (await Whatsapp.findByPk(whatsapp.id)) || whatsapp;
+        await updateWahaSession(current, payload);
+        if (status === "SCAN_QR_CODE") {
+          const qrcode = await client.getQrCode(sessionName);
+          // applyWahaQrCode não grava QR vazio nem sobrescreve se a conexão já saiu de qrcode.
+          await applyWahaQrCode(whatsapp.id, qrcode);
+        }
+      });
       return;
     }
 

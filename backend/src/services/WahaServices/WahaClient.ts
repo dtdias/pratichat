@@ -1,10 +1,12 @@
 import axios, { AxiosInstance } from "axios";
 import fs from "fs";
+import { extractWahaQrValue } from "./WahaUtils";
 
 export interface WahaSession {
   name: string;
   status: string;
   config?: Record<string, unknown>;
+  metadata?: Record<string, unknown> | null;
   me?: { id?: string; pushName?: string } | null;
   engine?: { engine?: string };
   data?: Record<string, unknown>;
@@ -85,15 +87,30 @@ class WahaClient {
     await this.http.delete(wahaUrl(`sessions/${encodeURIComponent(name)}`));
   }
 
+  // PUT substitui a config inteira; se a sessão não estiver STOPPED, o WAHA a reinicia com a nova config.
+  async updateSession(name: string, config: Record<string, unknown>): Promise<WahaSession> {
+    const { data } = await this.http.put(
+      wahaUrl(`sessions/${encodeURIComponent(name)}`),
+      { name, config }
+    );
+    return data;
+  }
+
+  // Idempotente no WAHA: reinicia sessões que não estão STOPPED (ex.: FAILED).
+  async restartSession(name: string): Promise<WahaSession> {
+    const { data } = await this.http.post(
+      wahaUrl(`sessions/${encodeURIComponent(name)}/restart`)
+    );
+    return data;
+  }
+
+  // Retorna "" quando ainda não há QR (sessão fora de SCAN_QR_CODE).
   async getQrCode(name: string): Promise<string> {
     const { data } = await this.http.get(
       wahaUrl(`${encodeURIComponent(name)}/auth/qr`),
       { params: { format: "raw" } }
     );
-
-    if (typeof data === "string") return data;
-
-    return data?.value || data?.qr || data?.data || "";
+    return extractWahaQrValue(data);
   }
 
   async sendText(input: WahaMessageInput): Promise<any> {
