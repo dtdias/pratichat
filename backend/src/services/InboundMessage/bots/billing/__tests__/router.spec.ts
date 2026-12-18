@@ -140,18 +140,24 @@ describe("gatilho", () => {
     expect(e.sent).toEqual([]);
   });
 
-  it("empresa sem Asaas: skipped, sem mensagem; provedor sem port é registrado no log", async () => {
+  it("MK-Auth incompleto (sem clientId) e sem Asaas: skipped, sem mensagem, billing_not_configured", async () => {
     const e = makeEnv({ settings: { ipmkauth: "https://mk.test" } });
     expect(await runBilling(e.ctx, e.deps)).toBe("skipped");
     expect(e.sent).toEqual([]);
-    expect(e.logs()).toContain("billing_provider_pending");
-    expect(e.logs()).toContain("mkauth");
+    expect(e.logs()).toContain("billing_not_configured");
   });
 
-  it("sem nenhum provedor: skipped e sem log", async () => {
+  it("IXC configurado (ainda não portado): billing_provider_pending com ixc, skipped", async () => {
+    const e = makeEnv({ settings: { ipixc: "https://ixc.test", tokenixc: "TEST-IXC" } });
+    expect(await runBilling(e.ctx, e.deps)).toBe("skipped");
+    expect(e.logs()).toContain("billing_provider_pending");
+    expect(e.logs()).toContain("ixc");
+  });
+
+  it("sem nenhum provedor: skipped e log billing_not_configured", async () => {
     const e = makeEnv({ settings: {} });
     expect(await runBilling(e.ctx, e.deps)).toBe("skipped");
-    expect(logger.warn).not.toHaveBeenCalled();
+    expect(e.logs()).toContain("billing_not_configured");
   });
 
   it("mensagem que não é documento (ou com 2 caracteres): skipped, silencioso", async () => {

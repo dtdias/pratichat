@@ -135,6 +135,7 @@ const Routes = () => {
                   path="/settings"
                   component={SettingsCustom}
                   isPrivate
+                  adminOnly
                 />
 				        <Route 
                   exact

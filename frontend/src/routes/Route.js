@@ -4,8 +4,12 @@ import { Route as RouterRoute, Redirect } from "react-router-dom";
 import { AuthContext } from "../context/Auth/AuthContext";
 import BackdropLoading from "../components/BackdropLoading";
 
-const Route = ({ component: Component, isPrivate = false, ...rest }) => {
-	const { isAuth, loading } = useContext(AuthContext);
+/**
+ * Rota privada. `adminOnly`: só o perfil admin entra pela URL (não só pelo menu). Quem não é admin é
+ * redirecionado para "/". Enquanto o usuário carrega, mostra o carregamento (sem render da tela).
+ */
+const Route = ({ component: Component, isPrivate = false, adminOnly = false, ...rest }) => {
+	const { isAuth, loading, user } = useContext(AuthContext);
 
 	if (!isAuth && isPrivate) {
 		return (
@@ -23,6 +27,15 @@ const Route = ({ component: Component, isPrivate = false, ...rest }) => {
 				<Redirect to={{ pathname: "/", state: { from: rest.location } }} />;
 			</>
 		);
+	}
+
+	if (adminOnly && isAuth) {
+		if (loading) {
+			return <BackdropLoading />;
+		}
+		if (user?.profile !== "admin") {
+			return <Redirect to={{ pathname: "/", state: { from: rest.location } }} />;
+		}
 	}
 
 	return (

@@ -278,7 +278,7 @@ Módulo `services/InboundMessage/bots/`. Os bots falam com o cliente só pelo `B
 
 Módulo `services/InboundMessage/bots/billing/`. Gatilho: ticket já atribuído à fila **"2ª Via de Boleto"** ou **"2 Via de Boleto"** (nomes do legado), mensagem do cliente (não `fromMe`), sem a escolha de fila desta mensagem. Passo 2b da automação (`automation/index.ts`), antes do expediente. O legado (`WbotServices/providers.ts`, Baileys) continua até a etapa 5.
 
-**Escopo desta fase: só Asaas.** MK-Auth e IXC/"Religue de Confiança" NÃO estão portados: se a empresa só tem esses provedores configurados, nada é enviado, o log `billing_provider_pending` registra o provedor e a mensagem segue o fluxo normal. Risco: conexão WAHA com MK-Auth/IXC perde a 2ª via até as etapas 3b-B e 3b-C.
+**Escopo da 3b-A: só Asaas** (texto histórico; atualizado na 3b-B). MK-Auth foi portado na 3b-B (ver "2ª via MK-Auth"). IXC/"Religue de Confiança" ainda não: se a empresa só tem IXC configurado, nada é enviado e o log `billing_provider_pending` registra. Sem nenhum provedor: log `billing_not_configured`.
 
 ### Fluxo (legado preservado, com as correções abaixo)
 
@@ -337,6 +337,77 @@ Módulo `services/InboundMessage/bots/billing/`. Gatilho: ticket já atribuído 
 
 - Unitários (sem ERP real): `billing/__tests__/asaas.spec.ts` (cliente, vencidas/pendentes, Pix, código de barras, erros, orçamento), `router.spec.ts` (gatilho, configuração, fluxo, retry sem nova consulta, QR temporário, erro sanitizado), `cpf.spec.ts`.
 - E2E com stub do Asaas (`asaas-stub-3b.js`, porta 3102): 12 cenários (menu, vencida, pendente, retry no meio do plano, ERP 503 no Pix, CPF inválido, não localizado, fromMe, token nos logs).
+
+## 2ª via MK-Auth (3b-B)
+
+Módulo `bots/billing/mkauth.ts` (plano, mesmo modelo do Asaas) e `router.ts` (provedor e desbloqueio). Mesmo gatilho (fila "2ª Via de Boleto" / "2 Via de Boleto").
+
+### Escolha do provedor (um por mensagem)
+
+1. **Asaas** se o setting `asaas` está preenchido (prioridade, como na 3b-A).
+2. **MK-Auth** se `ipmkauth`, `clientidmkauth` e `clientsecretmkauth` estão **todos** preenchidos.
+3. Senão: se IXC está configurado (`ipixc` + `tokenixc`): log `billing_provider_pending` (IXC ainda não portado) e skipped.
+4. Senão: log **`billing_not_configured`** (fila de 2ª via sem nenhum provedor configurado). Skipped: o fluxo normal segue.
+
+Mudança em relação ao legado: o legado respondia com **todos** os provedores configurados (MK-Auth, Asaas e IXC, em sequência). Agora responde um só, por ordem de prioridade.
+
+### Fluxo MK-Auth
+
+- Autenticação: `GET {ipmkauth}/api/` com Basic (`clientidmkauth`/`clientsecretmkauth`) → token. O token vai no header `Authorization: Bearer` das consultas. **Nunca** vai para marcador nem para log.
+- Consulta: `GET /api/cliente/show/{cpf}`. Resposta `"NULL"` → "Cadastro não localizado". 404 → "Não consegui encontrar seu cadastro" (legado).
+- Plano: cadastro, boleto (fatura, valor, vencimento, link), linha digitável, Pix copia-e-cola (QR local, como no Asaas). Encerramento.
+- **Desbloqueio de confiança** (cliente com `bloqueado: "sim"`): é uma **AÇÃO no ERP** (`GET /api/cliente/desbloqueio/{uuid}`, o mesmo método do legado). Regras:
+  - o marcador `mkauth_unlock` é checado antes; se já existe, **nenhuma chamada** ao ERP é feita de novo;
+  - o resultado (`ok` ou `failed`) é gravado **logo após a chamada** e **antes** dos textos de resultado; retry só reenvia os textos;
+  - erro no desbloqueio (inclusive rede ou timeout, em que o efeito pode ter ocorrido) vira `failed` e **não é repetido**: o cliente recebe "Opss! Algo de errado aconteceu! Digite # ..." e o **ticket fica aberto** para o atendente (o legado fechava). Sem encerramento nesse caso.
+  - o desbloqueio refaz a autenticação (o token do plano não é guardado).
+- Testes: `mkauth.spec.ts` (plano, erros, desbloqueio) e `routerMkauth.spec.ts` (escolha do provedor, desbloqueio 1x com falha de envio depois, falha do ERP sem repetir).
+
+### Mudanças visíveis ao cliente (MK-Auth)
+
+- Valor com um só `R$` (o legado imprimia `R$ R$` também aqui).
+- **Mensagem de PDF removida:** o legado dizia "Agora vou te enviar o boleto em *PDF*" e enviava o texto `[object Object]` (bug). O PDF nunca era gerado (o bloco do puppeteer era código morto). Nenhuma promessa de PDF agora.
+- Desbloqueio com falha: ticket aberto + mensagem de erro (ver acima).
+- Data de vencimento: aceita `aaaa-mm-dd` (com ou sem hora) e devolve `dd/mm/aaaa`; outro formato sai como veio.
+- Linha digitável ausente/null: o item não sai (sem "null"/"undefined") e o cliente recebe "Não consegui gerar a linha digitável agora. Use o link do boleto acima para pagar." (o Asaas trata o código de barras do mesmo jeito).
+- Desbloqueio já feito na janela: aviso de desbloqueio recente com atendente (ver "Limite de desbloqueio por cliente"). Mudança em relação ao legado, que liberava de novo a cada mensagem.
+
+### Segredos em GET /settings (corrigido na rodada 1)
+
+- Chaves de credencial (`services/SettingServices/sensitiveSettings.ts`): `asaas`, `tokenixc`, `clientsecretmkauth`, `clientidmkauth`. `ipmkauth` e `ipixc` são endereços de ERP e seguem visíveis.
+- **Login e demais respostas que trazem a empresa** (`POST /auth/login`, `POST /auth/refresh_token`, criação de usuário, `SerializeUser`): `company.settings` passa por `publicCompany` (mesma máscara) para **todos os perfis**, inclusive admin. Motivo: o frontend usa do login só `campaignsEnabled` (não sensível); credenciais saem só em `GET /settings`, e só para admin. `GET /auth/me`, `GET /users` e `GET /users/:id` já não trazem settings (`ShowUserService` e `ListUsersService` só incluem `Company` com `id` e `name`).
+- Testes: `helpers/__tests__/SerializeUser.spec.ts` (atendente e admin: sem valor; demais campos intactos; empresa nula). E2E HTTP `e3c-session-http` (15/15): login, refresh, `/auth/me`, `/users/:id`, `/users` e `/settings` como admin e como atendente; grep do segredo no corpo: atendente = 0 em todas; admin = 0 em tudo, exceto `GET /settings` (por desenho).
+- **Fora do escopo desta etapa (follow-up, não verificado a fundo):**
+  - `GET /companies` (super) devolve os settings de todas as empresas;
+  - rotas de Prompt (`apiKey`, `voiceKey`) e QueueIntegrations (`urlN8N` e tokens) podem expor credenciais a não-admin.
+- `GET /settings`: **admin** recebe os valores. **Demais perfis** (atendente, supervisor) recebem essas chaves com `value: ""` e `configured: true|false`. Os demais settings saem como estão (o sistema precisa deles para o comportamento).
+- Broadcast por socket (`company-<id>-settings`, após PUT): sai sem o valor de credencial, para todos os sockets da empresa.
+- `PUT /settings/:key` continua só para admin (403 para os demais).
+- Quem consome `GET /settings` fora da tela de Configurações (filas, tickets, campanhas) só lê chaves de comportamento: nenhuma delas é credencial, então nada quebra.
+- Testes: `controllers/__tests__/SettingController.spec.ts` (admin vê, atendente mascarado, broadcast sem segredo, 403). E2E HTTP: `e3c-settings-http` (7/7, contra o backend real: admin e atendente).
+
+### Tela de Configurações: só admin também pela URL
+
+- Rota `/settings` no frontend com `adminOnly` (`routes/Route.js`): atendente ou supervisor que digita a URL é redirecionado para `/`. Enquanto o usuário carrega, a tela não renderiza. Teste: `routes/Route.adminOnly.test.js`.
+
+### Limite de desbloqueio por cliente (proteção NOVA, não existe no legado)
+
+- Antes da ação, reserva a janela: `SET ... NX` (via `cacheLayer.setIfAbsent`, com TTL em ms) na chave `<provedor>:unlock:<companyId>:<clientId>`. Para o MK-Auth: `mkauth:unlock:<companyId>:<uuid_cliente>`. TTL = `WAHA_TRUST_UNLOCK_WINDOW_S` (padrão **172800**, 48 h).
+- Se a chave já existe, **não há chamada ao ERP** e o ticket fica aberto para o atendente (resultado `limited` no marcador `mkauth_unlock`). O **valor** da chave guarda o resultado da ação:
+  - `ok` (o desbloqueio foi feito): "Já houve um desbloqueio recente para o seu acesso, então não consigo liberar de novo automaticamente. Digite *#* e fale com um atendente para verificarmos juntos.";
+  - `failed` ou `pending` (falha do ERP, ou ação em curso): texto **neutro** "Não consigo liberar seu acesso automaticamente agora. Digite *#* e fale com um atendente.". Não afirma que houve desbloqueio.
+- A reserva vale **mesmo se a tentativa falhar**: não há como saber se o ERP aplicou o efeito. Falha → atendente.
+- Ao registrar o resultado, a janela é renovada por inteiro (a janela conta do último registro, até 48 h depois; a diferença é de segundos, o tempo da chamada ao ERP).
+- Crash entre a reserva e o marcador: o retry vê a chave que ele mesmo gravou e responde `limited` (sem ERP). Efeito seguro: não há desbloqueio duplicado; o caso cai no atendente.
+- Função reutilizável: `billing/trustUnlock.ts` (`reserveTrustUnlock(prefixo, companyId, clientId)`). O IXC (3b-C) usa a mesma função com outro prefixo.
+- Testes: `routerMkauth.spec.ts` (2º desbloqueio em outra mensagem dentro da janela → 0 chamadas ao ERP; falha reserva a janela; empresas e clientes independentes) e E2E `M9` (2º pedido após desbloqueio feito → sem chamada, aviso "já houve") e `M10` (2º pedido após falha → sem chamada, aviso neutro).
+
+### Frontend (Settings)
+
+- Campos do MK-Auth reativados em `Settings/Options.js`: IP do MK-Auth, Client Id, Client Secret (senha). Gravam pelos keys `ipmkauth`, `clientidmkauth`, `clientsecretmkauth` (`PUT /settings/:key`, admin).
+- Teste de render e de gravação: `Options.mkauth.test.js` (vitest, 6/6). Build do frontend: `vite build` OK.
+- O bloco do IXC continua comentado (será reativado na 3b-C).
+- Instalação do frontend: `npm ci --legacy-peer-deps` (há conflito de peer entre `@material-ui/core` 4 e React 18; é o estado atual do projeto).
 
 ## Limitações conhecidas
 
