@@ -243,6 +243,26 @@ describe("retry: o Typebot não reinicia e continua do item seguinte", () => {
   });
 });
 
+describe("janela residual fechada: queda entre a resposta e a gravação da sessão", () => {
+  it("cai depois de gravar typebot_reply e antes de persistir a sessão: o retry NÃO refaz o startChat e grava a sessão", async () => {
+    const e = makeEnv({ session: null, flow: { sessionId: "S-1", messages: [text("Um")] } });
+    // a primeira gravação da sessão no ticket falha (simula queda do processo nesse ponto)
+    e.ticket.update.mockImplementationOnce(async () => {
+      throw new Error("queda entre a resposta e a sessão");
+    });
+    await expect(runTypebot(e.ctx, integration, e.deps)).rejects.toThrow("queda");
+    expect(e.store.get("typebot_reply")).toContain("S-1");
+    const startCalls = e.posts.filter(p => p.url.includes("startChat")).length;
+    expect(startCalls).toBe(1);
+
+    expect(await runTypebot(e.ctx, integration, e.deps)).toBe("handled");
+    expect(e.posts.filter(p => p.url.includes("startChat")).length).toBe(1); // sem novo startChat
+    expect(e.posts.filter(p => p.url.includes("continueChat")).length).toBe(0); // nem o continue do cliente
+    expect(e.ticket.typebotSessionId).toBe("S-1");
+    expect(e.sent).toEqual(["Um"]);
+  });
+});
+
 describe("erros da API: a sessão é zerada, e só nesse caso", () => {
   it("startChat com 500: zera a sessão, relança e loga sem config/headers", async () => {
     const e = makeEnv({ session: null, apiFail: { on: "start", status: 500 } });

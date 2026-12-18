@@ -11,6 +11,7 @@ import { WhatsAppGatewayError } from "../WhatsAppGateway";
 import { revokeWahaMessage, updateWahaMessageAck } from "./WahaMessageService";
 import { enqueueWahaInbound, recordInboundFailure, startWahaInboundWorkers, WahaInboundJob, WahaInboundKind } from "./wahaInboundQueue";
 import { sanitizeError } from "./safeError";
+import { isBotStageError } from "../InboundMessage/bots/botStage";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -172,6 +173,8 @@ export const runWithRetry = async <T>(
   work: () => Promise<T>,
   opts: {
     attempts: number;
+    /** limite de tentativas por erro (ex.: etapas de bot têm menos); padrão: attempts */
+    attemptsFor?: (error: unknown) => number;
     baseMs: number;
     sleep: (ms: number) => Promise<void>;
     isRetryable?: (error: unknown) => boolean;
@@ -185,7 +188,8 @@ export const runWithRetry = async <T>(
       return await work();
     } catch (error) {
       lastError = error;
-      if (!retryable(error) || attempt >= opts.attempts) break;
+      const limit = Math.min(opts.attempts, opts.attemptsFor ? opts.attemptsFor(error) : opts.attempts);
+      if (!retryable(error) || attempt >= limit) break;
       const delayMs = opts.baseMs * 2 ** (attempt - 1);
       if (opts.onRetry) opts.onRetry(error, attempt, delayMs);
       await opts.sleep(delayMs);
@@ -195,6 +199,12 @@ export const runWithRetry = async <T>(
 };
 
 const retryAttempts = (): number => Number(process.env.WAHA_INBOUND_RETRY_ATTEMPTS) || 5;
+/**
+ * Tentativas em linha para erro de ETAPA DE BOT. Padrão 2 (1 retry): cada tentativa pode gastar até
+ * WAHA_BOT_BUDGET_MS (110 s); com 2, o pior caso de head-of-line do shard é ~2×110 s + 2 s ≈ 3,7 min
+ * (com 5 seriam ~9 min). O retry continua sem chamar a IA/Typebot de novo (marcadores).
+ */
+const botRetryAttempts = (): number => Number(process.env.WAHA_BOT_RETRY_ATTEMPTS) || 2;
 const retryBaseMs = (): number => Number(process.env.WAHA_INBOUND_RETRY_BASE_MS) || 2000;
 
 /**
@@ -214,6 +224,7 @@ export const processWahaInboundJobWithRetry = async (job: WahaInboundJob): Promi
       },
       {
         attempts: retryAttempts(),
+        attemptsFor: error => (isBotStageError(error) ? botRetryAttempts() : retryAttempts()),
         baseMs: retryBaseMs(),
         sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
         isRetryable: isTransientError,
