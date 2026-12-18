@@ -9,6 +9,7 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
 import WahaClient from "./WahaClient";
+import { sanitizeError } from "./safeError";
 import {
   applyWahaQrCode,
   getWahaSessionName,
@@ -219,11 +220,11 @@ export const processWahaWebhook = async (
       return;
     }
 
-    if (event === "message" || event === "message.any") {
-      await processWahaMessage(whatsapp, payload, client);
-    }
+    // message / message.any / message.edited / call.received: pipeline assíncrono
+    // (dispatchWahaEvent → fila wahaInboundQueue → processWahaInboundJob). Não processar aqui.
   } catch (error) {
-    logger.error(error);
+    // resumo sem config/headers (o erro do axios leva a X-Api-Key); o erro original segue para cima
+    logger.error(sanitizeError(error));
     throw error;
   }
 };
