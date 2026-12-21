@@ -64,11 +64,20 @@ describe("Settings: MK-Auth reativado", () => {
     });
   });
 
-  it("o bloco do IXC continua desativado (não aparece)", async () => {
-    render(<Options settings={settings} />);
-    await screen.findByDisplayValue("https://mk.exemplo.test");
-    expect(screen.queryByLabelText("IP do IXC")).toBeNull();
-    expect(screen.queryByText("IXC")).toBeNull();
+  it("o bloco do IXC voltou: IP e Token preenchidos e gravam os settings ipixc/tokenixc", async () => {
+    const withIxc = [...settings, { key: "ipixc", value: "https://ixc.exemplo.test" }, { key: "tokenixc", value: "token-ixc-teste" }];
+    render(<Options settings={withIxc} />);
+    expect(screen.getByText("IXC")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("https://ixc.exemplo.test")).toBeInTheDocument();
+    expect(screen.getByLabelText("IP do IXC")).toBeInTheDocument();
+    expect(screen.getByLabelText("Token do IXC")).toBeInTheDocument();
+    expect(screen.getByLabelText("Token do IXC")).toHaveAttribute("type", "password");
+    fireEvent.change(screen.getByLabelText("IP do IXC"), { target: { value: "https://ixc2.exemplo.test" } });
+    fireEvent.change(screen.getByLabelText("Token do IXC"), { target: { value: "novo-token" } });
+    await waitFor(() => {
+      expect(updateMock).toHaveBeenCalledWith({ key: "ipixc", value: "https://ixc2.exemplo.test" });
+      expect(updateMock).toHaveBeenCalledWith({ key: "tokenixc", value: "novo-token" });
+    });
   });
 
   it("Asaas segue na tela", async () => {

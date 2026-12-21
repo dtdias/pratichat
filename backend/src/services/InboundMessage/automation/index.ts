@@ -9,7 +9,7 @@ import { InboundMessage } from "../types";
 import { handleRatingReply, isRatingPending } from "./rating";
 import Queue from "../../../models/Queue";
 import { promptInProgress, runIntegrationBot, runPromptBot } from "../bots/dispatch";
-import { isBillingQueue, runBilling } from "../bots/billing/router";
+import { isBillingQueue, isTrustQueue, runBilling, runTrustUnlock } from "../bots/billing/router";
 import {
   AutomationContext,
   botContextOf,
@@ -143,6 +143,10 @@ export const processInboundAutomation = async (params: {
   if (ticket.queueId != null && !msg.isGroup && (await steps.done("queue_choice")) === null) {
     const queue = await Queue.findByPk(ticket.queueId);
     if (isBillingQueue(queue?.name) && (await runBilling(botContextOf(ctx, ticket))) === "handled") {
+      return { status: "billing" };
+    }
+    // fila de religue / liberação em confiança (IXC): só o desbloqueio
+    if (isTrustQueue(queue?.name) && (await runTrustUnlock(botContextOf(ctx, ticket))) === "handled") {
       return { status: "billing" };
     }
   }
