@@ -21,6 +21,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  FormHelperText,
 } from "@material-ui/core";
 
 import api from "../../services/api";
@@ -222,19 +223,22 @@ const whatsappData = {
                       />
                     </Grid>
                     <Grid item xs={12} sm={4}>
+                      {/* Etapa 4-frontend: provedor fixo em WAHA. Conexão legada existente: aviso, sem opção de Baileys. */}
                       <FormControl margin="dense" variant="outlined" fullWidth>
-                        <InputLabel id="whatsapp-provider-label">Provedor</InputLabel>
-                        <Field
-                          as={Select}
-                          labelId="whatsapp-provider-label"
+                        <TextField
                           label="Provedor"
-                          name="provider"
-                          value={values.provider || "waha"}
-                        >
-                          <MenuItem value="waha">WAHA (GOWS)</MenuItem>
-                          <MenuItem value="stable">Baileys (legado)</MenuItem>
-                          <MenuItem value="beta">Baileys beta (legado)</MenuItem>
-                        </Field>
+                          value="WAHA (GOWS)"
+                          disabled
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                          inputProps={{ "aria-label": "Provedor" }}
+                        />
+                        {whatsAppId && values.provider && values.provider !== "waha" && (
+                          <FormHelperText error>
+                            Conexão legada: migre para WAHA
+                          </FormHelperText>
+                        )}
                       </FormControl>
                     </Grid>
                   </Grid>

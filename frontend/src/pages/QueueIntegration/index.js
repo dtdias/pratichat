@@ -305,7 +305,10 @@ const QueueIntegration = () => {
                   </TableCell>
 
                   <TableCell align="center">{integration.id}</TableCell>
-                  <TableCell align="center">{integration.name}</TableCell>
+                  <TableCell align="center">
+                    {integration.name}
+                    {integration.type === "dialogflow" && <span> (não suportado)</span>}
+                  </TableCell>
                   <TableCell align="center">
                     <Can
                       role={user.profile}

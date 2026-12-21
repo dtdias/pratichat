@@ -18,6 +18,7 @@ import {
   TextField,
   Grid,
   Paper,
+  FormHelperText,
 } from "@material-ui/core";
 
 import { makeStyles } from "@material-ui/core/styles";
@@ -61,6 +62,10 @@ const useStyles = makeStyles((theme) => ({
     height: 20,
   },
 }));
+
+// Etapa 4-frontend: o backend nunca implementou Dialogflow (sem handler). Integração existente aparece como
+// "não suportado", não é editável e não pode ser salva. Os blocos abaixo ficam desligados (etapa 5 remove).
+const DIALOGFLOW_SUPPORTED = false;
 
 const DialogflowSchema = Yup.object().shape({
   name: Yup.string()
@@ -114,7 +119,7 @@ const QueueIntegration = ({ open, onClose, integrationId }) => {
 
     return () => {
       setIntegration({
-        type: "dialogflow",
+        type: "typebot",
         name: "",
         projectName: "",
         jsonContent: "",
@@ -208,14 +213,23 @@ const QueueIntegration = ({ open, onClose, integrationId }) => {
                           id="type"
                           required
                         >
-                          <MenuItem value="dialogflow">DialogFlow</MenuItem>
+                          {values.type === "dialogflow" && (
+                            <MenuItem value="dialogflow" disabled>Dialogflow (não suportado)</MenuItem>
+                          )}
                           <MenuItem value="n8n">N8N</MenuItem>
                           <MenuItem value="webhook">WebHooks</MenuItem>
                           <MenuItem value="typebot">Typebot</MenuItem>
                         </Field>
                       </FormControl>
                     </Grid>
-                    {values.type === "dialogflow" && (
+                    {values.type === "dialogflow" && !DIALOGFLOW_SUPPORTED && (
+                      <Grid item xs={12}>
+                        <FormHelperText error>
+                          Dialogflow não suportado: esta integração continua salva, mas o atendimento não a executa. Não é possível salvar alterações.
+                        </FormHelperText>
+                      </Grid>
+                    )}
+                    {DIALOGFLOW_SUPPORTED && values.type === "dialogflow" && (
                       <>
                         <Grid item xs={12} md={6} xl={6} >
                           <Field
@@ -455,7 +469,7 @@ const QueueIntegration = ({ open, onClose, integrationId }) => {
               </Paper>
 
               <DialogActions>
-                {values.type === "dialogflow" && (
+                {DIALOGFLOW_SUPPORTED && values.type === "dialogflow" && (
                   <Button
                     //type="submit"
                     onClick={(e) => handleTestSession(e, values)}
@@ -479,7 +493,7 @@ const QueueIntegration = ({ open, onClose, integrationId }) => {
                 <Button
                   type="submit"
                   color="primary"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || (values.type === "dialogflow" && !DIALOGFLOW_SUPPORTED)}
                   variant="contained"
                   className={classes.btnWrapper}
                 >
