@@ -8,6 +8,7 @@ import UpdatePromptService from "../services/PromptServices/UpdatePromptService"
 import Whatsapp from "../models/Whatsapp";
 import { verify } from "jsonwebtoken";
 import authConfig from "../config/auth";
+import { toPublicPrompt } from "../helpers/publicSecrets";
 
 interface TokenPayload {
   id: string;
@@ -31,7 +32,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = decoded as TokenPayload;
   const { prompts, count, hasMore } = await ListPromptsService({ searchParam, pageNumber, companyId });
 
-  return res.status(200).json({ prompts, count, hasMore });
+  return res.status(200).json({ prompts: prompts.map(toPublicPrompt), count, hasMore });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
@@ -45,10 +46,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit("prompt", {
     action: "update",
-    prompt: promptTable
+    prompt: toPublicPrompt(promptTable)
   });
 
-  return res.status(200).json(promptTable);
+  return res.status(200).json(toPublicPrompt(promptTable));
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
@@ -59,7 +60,7 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = decoded as TokenPayload;
   const prompt = await ShowPromptService({ promptId, companyId });
 
-  return res.status(200).json(prompt);
+  return res.status(200).json(toPublicPrompt(prompt));
 };
 
 export const update = async (
@@ -78,10 +79,10 @@ export const update = async (
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit("prompt", {
     action: "update",
-    prompt
+    prompt: toPublicPrompt(prompt)
   });
 
-  return res.status(200).json(prompt);
+  return res.status(200).json(toPublicPrompt(prompt));
 };
 
 export const remove = async (

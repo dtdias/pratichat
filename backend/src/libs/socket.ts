@@ -6,6 +6,7 @@ import User from "../models/User";
 import Queue from "../models/Queue";
 import Ticket from "../models/Ticket";
 import { verify } from "jsonwebtoken";
+import { scrubSocketPayload } from "../helpers/publicSecrets";
 import authConfig from "../config/auth";
 import { CounterManager } from "./counter";
 
@@ -169,9 +170,28 @@ export const initIO = (httpServer: Server): SocketIO => {
   return io;
 };
 
+/**
+ * Fachada de emit: todo payload que sai por io.emit / io.to(...).emit passa por scrubSocketPayload
+ * (prompt, integração e conexão WhatsApp sem segredo). Ponto único: não depende de cada call site.
+ * Os services/bots usam os valores reais do banco; só o que vai para o cliente é mascarado.
+ */
+export const wrapEmitter = (target: any): any =>
+  new Proxy(target, {
+    get(obj, prop) {
+      if (prop === "emit") {
+        return (event: string, ...args: any[]) => obj.emit(event, ...args.map(arg => scrubSocketPayload(arg)));
+      }
+      if (prop === "to" || prop === "in") {
+        return (...rooms: any[]) => wrapEmitter(obj[prop](...rooms));
+      }
+      const value = obj[prop];
+      return typeof value === "function" ? value.bind(obj) : value;
+    }
+  });
+
 export const getIO = (): SocketIO => {
   if (!io) {
     throw new AppError("Socket IO not initialized");
   }
-  return io;
+  return wrapEmitter(io) as SocketIO;
 };

@@ -18,6 +18,7 @@ import authState from "../helpers/authState";
 import { Boom } from "@hapi/boom";
 import AppError from "../errors/AppError";
 import { getIO } from "./socket";
+import { toPublicWhatsapp } from "../helpers/publicSecrets";
 import { Store } from "./store";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
 import DeleteBaileysService from "../services/BaileysServices/DeleteBaileysService";
@@ -153,7 +154,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                 await DeleteBaileysService(whatsapp.id);
                 io.to(`company-${whatsapp.companyId}-mainchannel`).emit(`company-${whatsapp.companyId}-whatsappSession`, {
                   action: "update",
-                  session: whatsapp
+                  session: toPublicWhatsapp(whatsapp)
                 });
                 removeWbot(id, false);
               }
@@ -171,7 +172,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                 await DeleteBaileysService(whatsapp.id);
                 io.to(`company-${whatsapp.companyId}-mainchannel`).emit(`company-${whatsapp.companyId}-whatsappSession`, {
                   action: "update",
-                  session: whatsapp
+                  session: toPublicWhatsapp(whatsapp)
                 });
                 removeWbot(id, false);
                 setTimeout(
@@ -190,7 +191,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
 
               io.to(`company-${whatsapp.companyId}-mainchannel`).emit(`company-${whatsapp.companyId}-whatsappSession`, {
                 action: "update",
-                session: whatsapp
+                session: toPublicWhatsapp(whatsapp)
               });
 
               const sessionIndex = sessions.findIndex(
@@ -213,7 +214,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                 await DeleteBaileysService(whatsappUpdate.id);
                 io.to(`company-${whatsapp.companyId}-mainchannel`).emit("whatsappSession", {
                   action: "update",
-                  session: whatsappUpdate
+                  session: toPublicWhatsapp(whatsappUpdate)
                 });
                 wsocket.ev.removeAllListeners("connection.update");
                 wsocket.ws.close();
@@ -239,7 +240,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
 
                 io.to(`company-${whatsapp.companyId}-mainchannel`).emit(`company-${whatsapp.companyId}-whatsappSession`, {
                   action: "update",
-                  session: whatsapp
+                  session: toPublicWhatsapp(whatsapp)
                 });
               }
             }

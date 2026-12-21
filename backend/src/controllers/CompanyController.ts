@@ -16,6 +16,7 @@ import { verify } from "jsonwebtoken";
 import User from "../models/User";
 import ShowPlanCompanyService from "../services/CompanyService/ShowPlanCompanyService";
 import ListCompaniesPlanService from "../services/CompanyService/ListCompaniesPlanService";
+import { toPublicSetting } from "../services/SettingServices/sensitiveSettings";
 
 type IndexQuery = {
   searchParam: string;
@@ -76,9 +77,19 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   return res.status(200).json(company);
 };
 
+/** Escopo: super vê qualquer empresa; os demais só a própria (companyId do token). */
+const assertOwnCompanyOrSuper = async (req: Request, companyId: string | number): Promise<void> => {
+  const user = await User.findByPk(req.user.id, { attributes: ["id", "super"] });
+  if (user?.super === true) return;
+  if (String(req.user.companyId) !== String(companyId)) {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+};
+
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { id } = req.params;
 
+  await assertOwnCompanyOrSuper(req, id);
   const company = await ShowCompanyService(id);
 
   return res.status(200).json(company);
@@ -87,7 +98,14 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
 export const list = async (req: Request, res: Response): Promise<Response> => {
   const companies: Company[] = await FindAllCompaniesService();
 
-  return res.status(200).json(companies);
+  // settings de credencial saem sem valor (configured), mesmo para o super
+  const publicCompanies = companies.map(company => {
+    const plain: Record<string, any> = company.toJSON();
+    plain.settings = (company.settings ?? []).map(setting => toPublicSetting(setting as any));
+    return plain;
+  });
+
+  return res.status(200).json(publicCompanies);
 };
 
 export const update = async (
@@ -120,6 +138,8 @@ export const updateSchedules = async (
   const { schedules }: SchedulesData = req.body;
   const { id } = req.params;
 
+  // admin (ou super) da própria empresa; a rota já exige isAdminOrSuper
+  await assertOwnCompanyOrSuper(req, id);
   const company = await UpdateSchedulesService({
     id,
     schedules

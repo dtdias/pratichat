@@ -3,6 +3,7 @@ import { getIO } from "../libs/socket";
 import { removeWbot } from "../libs/wbot";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
 import { deleteWahaSession, isWahaProvider } from "../services/WahaServices/WahaSessionService";
+import { toPublicWhatsapp } from "../helpers/publicSecrets";
 
 import CreateWhatsAppService from "../services/WhatsappService/CreateWhatsAppService";
 import DeleteWhatsAppService from "../services/WhatsappService/DeleteWhatsAppService";
@@ -42,7 +43,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const { session } = req.query as QueryParams;
   const whatsapps = await ListWhatsAppsService({ companyId, session });
 
-  return res.status(200).json(whatsapps);
+  return res.status(200).json(whatsapps.map(toPublicWhatsapp));
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
@@ -95,17 +96,17 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-whatsapp`, {
     action: "update",
-    whatsapp
+    whatsapp: toPublicWhatsapp(whatsapp)
   });
 
   if (oldDefaultWhatsapp) {
     io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-whatsapp`, {
       action: "update",
-      whatsapp: oldDefaultWhatsapp
+      whatsapp: toPublicWhatsapp(oldDefaultWhatsapp)
     });
   }
 
-  return res.status(200).json(whatsapp);
+  return res.status(200).json(toPublicWhatsapp(whatsapp));
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
@@ -115,7 +116,7 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
 
   const whatsapp = await ShowWhatsAppService(whatsappId, companyId, session);
 
-  return res.status(200).json(whatsapp);
+  return res.status(200).json(toPublicWhatsapp(whatsapp));
 };
 
 export const update = async (
@@ -135,17 +136,17 @@ export const update = async (
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-whatsapp`, {
     action: "update",
-    whatsapp
+    whatsapp: toPublicWhatsapp(whatsapp)
   });
 
   if (oldDefaultWhatsapp) {
     io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-whatsapp`, {
       action: "update",
-      whatsapp: oldDefaultWhatsapp
+      whatsapp: toPublicWhatsapp(oldDefaultWhatsapp)
     });
   }
 
-  return res.status(200).json(whatsapp);
+  return res.status(200).json(toPublicWhatsapp(whatsapp));
 };
 
 export const remove = async (
