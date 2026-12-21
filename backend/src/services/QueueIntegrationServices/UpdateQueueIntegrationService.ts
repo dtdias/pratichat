@@ -3,6 +3,7 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import QueueIntegrations from "../../models/QueueIntegrations";
 import ShowIntegrationService from "./ShowQueueIntegrationService";
+import { mergeUrlSecrets } from "../../helpers/publicSecrets";
 
 interface IntegrationData {
   type?: string;
@@ -66,7 +67,9 @@ const UpdateQueueIntegrationService = async ({
     projectName,
     jsonContent,
     language,
-    urlN8N,
+    // URL que chegou mascarada (leitura não devolve o token) mantém o parâmetro sensível guardado
+    // "" = manter a URL guardada (a leitura não devolve a URL a quem não é admin; limpar pela UI: backlog)
+    urlN8N: urlN8N === "" ? integration.urlN8N : (mergeUrlSecrets(urlN8N, integration.urlN8N) as string),
     companyId,
     typebotExpires,
     typebotKeywordFinish,

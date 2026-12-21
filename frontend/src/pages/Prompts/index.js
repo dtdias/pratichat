@@ -11,6 +11,7 @@ import {
   Typography // Importar Typography do Material-UI
 } from "@material-ui/core";
 import AccessibleIconButton from "../../components/AccessibleIconButton";
+import { Can } from "../../components/Can";
 
 import { makeStyles } from "@material-ui/core/styles";
 
@@ -211,13 +212,19 @@ const Prompts = () => {
       <MainHeader>
         <Title>{i18n.t("prompts.title")}</Title>
         <MainHeaderButtonsWrapper>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleOpenPromptModal}
-          >
-            {i18n.t("prompts.buttons.add")}
-          </Button>
+          <Can
+            role={user.profile}
+            perform="prompts-page:actionButtons"
+            yes={() => (
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={handleOpenPromptModal}
+              >
+                {i18n.t("prompts.buttons.add")}
+              </Button>
+            )}
+          />
         </MainHeaderButtonsWrapper>
       </MainHeader>
       <Paper className={classes.mainPaper} variant="outlined">
@@ -246,24 +253,32 @@ const Prompts = () => {
                   <TableCell align="left">{prompt.queue.name}</TableCell>
                   <TableCell align="left">{prompt.maxTokens}</TableCell>
                   <TableCell align="center">
-                    <AccessibleIconButton
-                      label="Editar"
-                      size="small"
-                      onClick={() => handleEditPrompt(prompt)}
-                    >
-                      <Edit />
-                    </AccessibleIconButton>
+                    <Can
+                      role={user.profile}
+                      perform="prompts-page:actionButtons"
+                      yes={() => (
+                        <>
+                          <AccessibleIconButton
+                            label="Editar"
+                            size="small"
+                            onClick={() => handleEditPrompt(prompt)}
+                          >
+                            <Edit />
+                          </AccessibleIconButton>
 
-                    <AccessibleIconButton
-                      label="Excluir"
-                      size="small"
-                      onClick={() => {
-                        setSelectedPrompt(prompt);
-                        setConfirmModalOpen(true);
-                      }}
-                    >
-                      <DeleteOutline />
-                    </AccessibleIconButton>
+                          <AccessibleIconButton
+                            label="Excluir"
+                            size="small"
+                            onClick={() => {
+                              setSelectedPrompt(prompt);
+                              setConfirmModalOpen(true);
+                            }}
+                          >
+                            <DeleteOutline />
+                          </AccessibleIconButton>
+                        </>
+                      )}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

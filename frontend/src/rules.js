@@ -14,7 +14,9 @@ const rules = {
 			"contacts-page:deleteContact",
 			"connections-page:actionButtons",
 			"connections-page:addConnection",
-			"connections-page:editOrDeleteConnection"
+			"connections-page:editOrDeleteConnection",
+			"prompts-page:actionButtons",
+			"queue-integration-page:actionButtons"
 		],
 	},
 };

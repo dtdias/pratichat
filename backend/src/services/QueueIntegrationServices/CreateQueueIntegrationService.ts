@@ -2,6 +2,7 @@ import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
 import QueueIntegrations from "../../models/QueueIntegrations";
+import { mergeUrlSecrets } from "../../helpers/publicSecrets";
 
 
 interface Request {
@@ -56,6 +57,8 @@ const CreateQueueIntegrationService = async ({
 
   try {
     await schema.validate({ type, name, projectName, jsonContent, language, urlN8N, companyId });
+    // "***" (máscara) não entra na criação: sem URL guardada, mergeUrlSecrets recusa (400)
+    mergeUrlSecrets(urlN8N, null);
   } catch (err) {
     throw new AppError(err.message);
   }

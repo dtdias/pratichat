@@ -22,6 +22,7 @@ import {
   Tooltip
 } from "@material-ui/core";
 import AccessibleIconButton from "../../components/AccessibleIconButton";
+import { Can } from "../../components/Can";
 
 import {
   DeleteOutline,
@@ -260,13 +261,19 @@ const QueueIntegration = () => {
               ),
             }}
           />
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={handleOpenUserModal}
-          >
-            {i18n.t("queueIntegration.buttons.add")}
-          </Button>
+          <Can
+            role={user.profile}
+            perform="queue-integration-page:actionButtons"
+            yes={() => (
+              <Button
+                variant="contained"
+                color="primary"
+                onClick={handleOpenUserModal}
+              >
+                {i18n.t("queueIntegration.buttons.add")}
+              </Button>
+            )}
+          />
         </MainHeaderButtonsWrapper>
       </MainHeader>
       <Paper
@@ -300,24 +307,32 @@ const QueueIntegration = () => {
                   <TableCell align="center">{integration.id}</TableCell>
                   <TableCell align="center">{integration.name}</TableCell>
                   <TableCell align="center">
-                    <AccessibleIconButton
-                      label="Editar integração"
-                      size="small"
-                      onClick={() => handleEditIntegration(integration)}
-                    >
-                      <Edit color="secondary" />
-                    </AccessibleIconButton>
+                    <Can
+                      role={user.profile}
+                      perform="queue-integration-page:actionButtons"
+                      yes={() => (
+                        <>
+                          <AccessibleIconButton
+                            label="Editar integração"
+                            size="small"
+                            onClick={() => handleEditIntegration(integration)}
+                          >
+                            <Edit color="secondary" />
+                          </AccessibleIconButton>
 
-                    <AccessibleIconButton
-                      label="Excluir integração"
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingUser(integration);
-                      }}
-                    >
-                      <DeleteOutline color="secondary" />
-                    </AccessibleIconButton>
+                          <AccessibleIconButton
+                            label="Excluir integração"
+                            size="small"
+                            onClick={(e) => {
+                              setConfirmModalOpen(true);
+                              setDeletingUser(integration);
+                            }}
+                          >
+                            <DeleteOutline color="secondary" />
+                          </AccessibleIconButton>
+                        </>
+                      )}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

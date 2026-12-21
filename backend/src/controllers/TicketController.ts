@@ -7,6 +7,7 @@ import DeleteTicketService from "../services/TicketServices/DeleteTicketService"
 import ListTicketsService from "../services/TicketServices/ListTicketsService";
 import ShowTicketUUIDService from "../services/TicketServices/ShowTicketFromUUIDService";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
+import { toPublicTicket } from "../helpers/publicSecrets";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServiceKanban";
 import AppError from "../errors/AppError";
@@ -166,7 +167,7 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
 
   const contact = await ShowTicketService(ticketId, companyId);
-  return res.status(200).json(contact);
+  return res.status(200).json(toPublicTicket(contact));
 };
 
 export const showFromUUID = async (

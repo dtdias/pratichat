@@ -14,6 +14,7 @@ import {
   WahaQrMonitors
 } from "./WahaLifecycle";
 import { toSentryError } from "./safeError";
+import { toPublicWhatsapp } from "../../helpers/publicSecrets";
 import {
   buildWahaSessionConfig,
   getWahaChatId,
@@ -40,7 +41,7 @@ const emitSession = async (whatsapp: Whatsapp): Promise<void> => {
   const io = getIO();
   io.to(`company-${whatsapp.companyId}-mainchannel`).emit(
     `company-${whatsapp.companyId}-whatsappSession`,
-    { action: "update", session: whatsapp }
+    { action: "update", session: toPublicWhatsapp(whatsapp) }
   );
 };
 
