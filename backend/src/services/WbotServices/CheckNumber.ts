@@ -1,9 +1,8 @@
 import AppError from "../../errors/AppError";
 import GetDefaultWhatsApp from "../../helpers/GetDefaultWhatsApp";
-import { getWbot } from "../../libs/wbot";
 import Whatsapp from "../../models/Whatsapp";
 import { logger } from "../../utils/logger";
-import { isWahaProvider } from "../WahaServices/WahaSessionService";
+import { requireWahaConnection } from "../WahaServices/WahaSessionService";
 import { WhatsAppGateway, WhatsAppGatewayError } from "../WhatsAppGateway";
 
 interface IOnWhatsapp {
@@ -28,15 +27,10 @@ export const toWahaAppError = (error: unknown): AppError => {
   return new AppError(sessionDown ? "ERR_WAHA_SESSION_NOT_WORKING" : "ERR_WAHA_UNAVAILABLE", 503);
 };
 
-// Ramo legado (Baileys). Removido na etapa 5.
-const checker = async (number: string, wbot: any) => {
-  const [validNumber] = await wbot.onWhatsApp(`${number}@s.whatsapp.net`);
-  return validNumber;
-};
-
 /**
  * Conexão explícita (whatsapp) tem prioridade sobre a padrão da empresa.
  * Número inexistente lança Error("ERR_CHECK_NUMBER") (mesmo contrato do legado).
+ * Etapa 4: só WAHA; conexão legada → "conexão legada: migre para WAHA".
  */
 const CheckContactNumber = async (
   number: string,
@@ -44,27 +38,18 @@ const CheckContactNumber = async (
   whatsapp?: Whatsapp
 ): Promise<IOnWhatsapp> => {
   const connection = whatsapp ?? (await GetDefaultWhatsApp(companyId));
+  requireWahaConnection(connection);
 
-  if (isWahaProvider(connection)) {
-    let result;
-    try {
-      result = await checkWahaNumberInteractive(connection, number);
-    } catch (error) {
-      throw toWahaAppError(error);
-    }
-    if (!result.exists || !result.chatId) {
-      throw new Error("ERR_CHECK_NUMBER");
-    }
-    return { jid: result.chatId, exists: true };
+  let result;
+  try {
+    result = await checkWahaNumberInteractive(connection, number);
+  } catch (error) {
+    throw toWahaAppError(error);
   }
-
-  const wbot = getWbot(connection.id);
-  const isNumberExit = await checker(number, wbot);
-
-  if (!isNumberExit.exists) {
+  if (!result.exists || !result.chatId) {
     throw new Error("ERR_CHECK_NUMBER");
   }
-  return isNumberExit;
+  return { jid: result.chatId, exists: true };
 };
 
 /**
@@ -79,20 +64,16 @@ export const CheckWhatsappNumber = async (
   opts: { interactive?: boolean } = {}
 ): Promise<{ valid: boolean; number: string }> => {
   const connection = whatsapp ?? (await GetDefaultWhatsApp(companyId));
+  requireWahaConnection(connection);
 
-  if (isWahaProvider(connection)) {
-    // interactive: request do usuário (preflight + timeout curto); importação em lote não
-    const result = await WhatsAppGateway.checkExists(connection, number, {
-      interactive: Boolean(opts.interactive)
-    });
-    return {
-      valid: result.exists,
-      number: result.exists && result.chatId ? digitsOf(result.chatId) : digitsOf(number)
-    };
-  }
-
-  const found = await CheckContactNumber(number, companyId, connection);
-  return { valid: found.exists, number: digitsOf(found.jid) };
+  // interactive: request do usuário (preflight + timeout curto); importação em lote não
+  const result = await WhatsAppGateway.checkExists(connection, number, {
+    interactive: Boolean(opts.interactive)
+  });
+  return {
+    valid: result.exists,
+    number: result.exists && result.chatId ? digitsOf(result.chatId) : digitsOf(number)
+  };
 };
 
 export default CheckContactNumber;

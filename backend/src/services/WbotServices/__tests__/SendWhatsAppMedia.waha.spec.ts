@@ -11,14 +11,15 @@ jest.mock("@sentry/node", () => ({ captureException: jest.fn() }));
 jest.mock("../../../utils/logger", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
 }));
-jest.mock("../../../helpers/GetTicketWbot", () => ({ __esModule: true, default: jest.fn() }));
+
 jest.mock("../../../helpers/Mustache", () => ({ __esModule: true, default: (body: string) => body }));
 jest.mock("../SendWhatsAppMessage", () => ({ resolveWahaContactNumber: async () => "5511999990000" }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({
   getWahaChatId: (n: string) => `${n}@c.us`,
   getWahaClient: () => ({ sendImage: (...args: unknown[]) => mockSendImage(...args) }),
   getWahaSessionName: () => "sess",
-  isWahaProvider: () => true
+  isWahaProvider: () => true,
+  requireWahaConnection: () => undefined
 }));
 
 const wahaFailure = () =>

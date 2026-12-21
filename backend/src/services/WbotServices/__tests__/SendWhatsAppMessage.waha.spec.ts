@@ -11,14 +11,15 @@ jest.mock("../../WahaServices/wahaInboundQueue", () => ({
   recordInboundFailure: jest.fn(),
   startWahaInboundWorkers: jest.fn()
 }));
-jest.mock("../../../helpers/GetTicketWbot", () => ({ __esModule: true, default: jest.fn() }));
+
 jest.mock("../../../helpers/Mustache", () => ({ __esModule: true, default: (body: string) => body }));
 jest.mock("../../../models/Message", () => ({ __esModule: true, default: { findOne: jest.fn(async () => null) } }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({
   getWahaChatId: (n: string) => `${n}@c.us`,
   getWahaClient: () => ({ sendText: (...args: unknown[]) => mockSendText(...args) }),
   getWahaSessionName: () => "sess",
-  isWahaProvider: () => true
+  isWahaProvider: () => true,
+  requireWahaConnection: () => undefined
 }));
 jest.mock("../../WahaServices/WahaMessageService", () => ({ processWahaMessage: jest.fn() }));
 

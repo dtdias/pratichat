@@ -8,7 +8,8 @@ jest.mock("../../../utils/logger", () => ({
 jest.mock("../../../helpers/GetDefaultWhatsApp");
 jest.mock("../../../libs/wbot", () => ({ getWbot: jest.fn() }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({
-  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha"
+  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha",
+  requireWahaConnection: (whatsapp: { provider?: string } | null) => { if (!whatsapp || whatsapp.provider !== "waha") throw new Error("conexão legada: migre para WAHA"); }
 }));
 jest.mock("../../WhatsAppGateway", () => ({
   WhatsAppGateway: { checkExists: jest.fn() }

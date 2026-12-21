@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
-import { removeWbot } from "../libs/wbot";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
-import { deleteWahaSession, isWahaProvider } from "../services/WahaServices/WahaSessionService";
+import { deleteWahaSession, LEGACY_CONNECTION_MESSAGE, requireWahaConnection } from "../services/WahaServices/WahaSessionService";
+import AppError from "../errors/AppError";
 import { toPublicWhatsapp } from "../helpers/publicSecrets";
 
 import CreateWhatsAppService from "../services/WhatsappService/CreateWhatsAppService";
@@ -68,6 +68,9 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     provider
   }: WhatsappData = req.body;
   const { companyId } = req.user;
+
+  // Etapa 4: conexão nova só WAHA. O default "stable" (Baileys) não cria nem sobe sessão: erro claro antes de gravar.
+  if (provider !== "waha") throw new AppError(LEGACY_CONNECTION_MESSAGE, 400);
 
   const { whatsapp, oldDefaultWhatsapp } = await CreateWhatsAppService({
     name,
@@ -158,11 +161,9 @@ export const remove = async (
 
   const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
 
-  if (isWahaProvider(whatsapp)) {
-    await deleteWahaSession(whatsapp);
-  } else {
-    await removeWbot(+whatsappId);
-  }
+  // Etapa 4: conexão legada não é apagada aqui (o socket Baileys dela não é mais controlado); erro claro.
+  requireWahaConnection(whatsapp);
+  await deleteWahaSession(whatsapp);
 
   await DeleteWhatsAppService(whatsappId);
 

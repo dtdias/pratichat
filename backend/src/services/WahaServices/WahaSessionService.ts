@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/node";
+import AppError from "../../errors/AppError";
 import { logger } from "../../utils/logger";
 import Whatsapp from "../../models/Whatsapp";
 import { getIO } from "../../libs/socket";
@@ -25,6 +26,15 @@ import {
 
 export const isWahaProvider = (whatsapp: Pick<Whatsapp, "provider">): boolean =>
   whatsapp.provider === "waha";
+
+/**
+ * Etapa 4: o envio, leitura, exclusão e consulta só existem pelo WAHA. Conexão que não é WAHA (legada,
+ * Baileys) falha com erro claro. Sem fallback: a migração das conexões legadas é da etapa 5 (migration).
+ */
+export const LEGACY_CONNECTION_MESSAGE = "conexão legada: migre para WAHA";
+export const requireWahaConnection = (whatsapp: Pick<Whatsapp, "provider"> | null | undefined): void => {
+  if (!whatsapp || !isWahaProvider(whatsapp)) throw new AppError(LEGACY_CONNECTION_MESSAGE, 400);
+};
 
 export { getWahaChatId, getWahaSessionName, mapWahaStatus };
 
