@@ -1,6 +1,7 @@
 import express from "express";
 import isAuth from "../middleware/isAuth";
 import isSuper from "../middleware/isSuper";
+import isAdminOrSuper from "../middleware/isAdminOrSuper";
 
 import * as CompanyController from "../controllers/CompanyController";
 
@@ -11,7 +12,7 @@ companyRoutes.get("/companies", isAuth, isSuper, CompanyController.index);
 companyRoutes.get("/companies/:id", isAuth, CompanyController.show);
 companyRoutes.post("/companies", isAuth, isSuper, CompanyController.store);
 companyRoutes.put("/companies/:id", isAuth, isSuper, CompanyController.update);
-companyRoutes.put("/companies/:id/schedules",isAuth,CompanyController.updateSchedules);
+companyRoutes.put("/companies/:id/schedules", isAuth, isAdminOrSuper, CompanyController.updateSchedules);
 companyRoutes.delete("/companies/:id", isAuth, isSuper, CompanyController.remove);
 companyRoutes.post("/companies/cadastro", CompanyController.store);
 

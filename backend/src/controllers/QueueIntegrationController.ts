@@ -5,6 +5,7 @@ import DeleteQueueIntegrationService from "../services/QueueIntegrationServices/
 import ListQueueIntegrationService from "../services/QueueIntegrationServices/ListQueueIntegrationService";
 import ShowQueueIntegrationService from "../services/QueueIntegrationServices/ShowQueueIntegrationService";
 import UpdateQueueIntegrationService from "../services/QueueIntegrationServices/UpdateQueueIntegrationService";
+import { toPublicQueueIntegration } from "../helpers/publicSecrets";
 
 type IndexQuery = {
   searchParam: string;
@@ -21,7 +22,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     companyId
   });
 
-  return res.status(200).json({ queueIntegrations, count, hasMore });
+  const reveal = req.user.profile === "admin";
+  return res.status(200).json({ queueIntegrations: queueIntegrations.map(i => toPublicQueueIntegration(i, { reveal })), count, hasMore });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
@@ -46,10 +48,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-queueIntegration`, {
     action: "create",
-    queueIntegration
+    queueIntegration: toPublicQueueIntegration(queueIntegration)
   });
 
-  return res.status(200).json(queueIntegration);
+  return res.status(200).json(toPublicQueueIntegration(queueIntegration, { reveal: req.user.profile === "admin" }));
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
@@ -58,7 +60,7 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
 
   const queueIntegration = await ShowQueueIntegrationService(integrationId, companyId);
 
-  return res.status(200).json(queueIntegration);
+  return res.status(200).json(toPublicQueueIntegration(queueIntegration, { reveal: req.user.profile === "admin" }));
 };
 
 export const update = async (
@@ -74,10 +76,10 @@ export const update = async (
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-queueIntegration`, {
     action: "update",
-    queueIntegration
+    queueIntegration: toPublicQueueIntegration(queueIntegration)
   });
 
-  return res.status(201).json(queueIntegration);
+  return res.status(201).json(toPublicQueueIntegration(queueIntegration, { reveal: req.user.profile === "admin" }));
 };
 
 export const remove = async (

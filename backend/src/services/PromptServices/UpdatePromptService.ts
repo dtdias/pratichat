@@ -27,6 +27,8 @@ interface Request {
     companyId: string | number;
 }
 
+const isBlank = (value: unknown): boolean => value === undefined || value === null || String(value) === "";
+
 const UpdatePromptService = async ({
     promptId,
     promptData,
@@ -44,13 +46,20 @@ const UpdatePromptService = async ({
 
     const { name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages, voice, voiceKey, voiceRegion } = promptData;
 
+    // chave vazia = manter a atual (a leitura não devolve o valor; ver helpers/publicSecrets)
+    const finalApiKey = isBlank(apiKey) ? promptTable.apiKey : apiKey;
+    const finalVoiceKey = isBlank(voiceKey) ? promptTable.voiceKey : voiceKey;
+
     try {
-        await promptSchema.validate({ name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages });
+        await promptSchema.validate({ name, apiKey: finalApiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages });
     } catch (err) {
         throw new AppError(`${JSON.stringify(err, undefined, 2)}`);
     }
 
-    await promptTable.update({ name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages, voice, voiceKey, voiceRegion });
+    await promptTable.update({
+        name, apiKey: finalApiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages,
+        voice, voiceKey: finalVoiceKey, voiceRegion
+    });
     await promptTable.reload();
     return promptTable;
 };

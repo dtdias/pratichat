@@ -7,6 +7,7 @@ import { logger } from "../../utils/logger";
 import * as Sentry from "@sentry/node";
 import { isWahaProvider, startWahaSession } from "../WahaServices/WahaSessionService";
 import { sanitizeError, toSentryError } from "../WahaServices/safeError";
+import { toPublicWhatsapp } from "../../helpers/publicSecrets";
 
 export const StartWhatsAppSession = async (
   whatsapp: Whatsapp,
@@ -28,7 +29,7 @@ export const StartWhatsAppSession = async (
   const io = getIO();
   io.to(`company-${whatsapp.companyId}-mainchannel`).emit("whatsappSession", {
     action: "update",
-    session: whatsapp
+    session: toPublicWhatsapp(whatsapp)
   });
 
   try {

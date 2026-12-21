@@ -7,6 +7,7 @@ import Ticket from "../../models/Ticket";
 import Setting from "../../models/Setting";
 import Queue from "../../models/Queue";
 import ShowTicketService from "./ShowTicketService";
+import { toPublicTicket } from "../../helpers/publicSecrets";
 import ShowWhatsAppService from "../WhatsappService/ShowWhatsAppService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import FindOrCreateATicketTrakingService from "./FindOrCreateATicketTrakingService";
@@ -249,7 +250,7 @@ const UpdateTicketService = async ({
       .to(`user-${oldUserId}`)
       .emit(`company-${companyId}-ticket`, {
         action: "update",
-        ticket
+        ticket: toPublicTicket(ticket)
       });
 
     return { ticket, oldStatus, oldUserId };

@@ -112,7 +112,8 @@ const UpdateWhatsAppService = async ({
     ratingMessage,
     isDefault,
     companyId,
-    token,
+    // token vazio = manter o atual (leitura não devolve o valor; ver helpers/publicSecrets)
+    ...(token ? { token } : {}),
     //timeSendQueue,
     //sendIdQueue,
     transferQueueId,	

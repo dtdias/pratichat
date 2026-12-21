@@ -185,7 +185,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                         name="apiKey"
                                         type={showApiKey ? 'text' : 'password'}
                                         error={touched.apiKey && Boolean(errors.apiKey)}
-                                        helperText={touched.apiKey && errors.apiKey}
+                                        helperText={touched.apiKey && errors.apiKey ? errors.apiKey : (promptId ? "Deixe em branco para manter a chave atual" : undefined)}
                                         variant="outlined"
                                         margin="dense"
                                         fullWidth
@@ -279,7 +279,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                         label={i18n.t("promptModal.form.voiceKey")}
                                         name="voiceKey"
                                         error={touched.voiceKey && Boolean(errors.voiceKey)}
-                                        helperText={touched.voiceKey && errors.voiceKey}
+                                        helperText={touched.voiceKey && errors.voiceKey ? errors.voiceKey : (promptId ? "Deixe em branco para manter a chave atual" : undefined)}
                                         variant="outlined"
                                         margin="dense"
                                         fullWidth
