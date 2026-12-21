@@ -346,7 +346,7 @@ Módulo `bots/billing/mkauth.ts` (plano, mesmo modelo do Asaas) e `router.ts` (p
 
 1. **Asaas** se o setting `asaas` está preenchido (prioridade, como na 3b-A).
 2. **MK-Auth** se `ipmkauth`, `clientidmkauth` e `clientsecretmkauth` estão **todos** preenchidos.
-3. Senão: se IXC está configurado (`ipixc` + `tokenixc`): log `billing_provider_pending` (IXC ainda não portado) e skipped.
+3. Senão: se IXC está configurado (`ipixc` + `tokenixc`): IXC (ver "2ª via IXC e Religue (3b-C)").
 4. Senão: log **`billing_not_configured`** (fila de 2ª via sem nenhum provedor configurado). Skipped: o fluxo normal segue.
 
 Mudança em relação ao legado: o legado respondia com **todos** os provedores configurados (MK-Auth, Asaas e IXC, em sequência). Agora responde um só, por ordem de prioridade.
@@ -406,8 +406,30 @@ Mudança em relação ao legado: o legado respondia com **todos** os provedores 
 
 - Campos do MK-Auth reativados em `Settings/Options.js`: IP do MK-Auth, Client Id, Client Secret (senha). Gravam pelos keys `ipmkauth`, `clientidmkauth`, `clientsecretmkauth` (`PUT /settings/:key`, admin).
 - Teste de render e de gravação: `Options.mkauth.test.js` (vitest, 6/6). Build do frontend: `vite build` OK.
-- O bloco do IXC continua comentado (será reativado na 3b-C).
+- Bloco do IXC reativado na 3b-C (IP e Token, `ipixc` e `tokenixc`; token mascarado para não-admin). Teste: `Options.mkauth.test.js` (6/6 com o bloco IXC).
 - Instalação do frontend: `npm ci --legacy-peer-deps` (há conflito de peer entre `@material-ui/core` 4 e React 18; é o estado atual do projeto).
+
+## 2ª via IXC e Religue (3b-C)
+
+Módulo `bots/billing/ixc.ts`, `http.ts` (`BillingHttp.send`, GET ou POST com corpo) e `router.ts`. Webservice v1 do IXC: `{ipixc}/webservice/v1/<recurso>`, Basic com `tokenixc`, header `ixcsoft: listar` nas listagens.
+
+- **2ª via** (fila "2ª Via de Boleto"): IXC é o terceiro provedor (depois de Asaas e MK-Auth). Consulta: `cliente` (CPF/CNPJ), `fn_areceber` (fatura em aberto mais antiga), linha digitável, `get_pix` (QR local), `cliente_contrato` (status da internet, `A` = ativo). Bloqueado → item de desbloqueio.
+- **Religue de Confiança / Liberação em Confiança** (fila nova no WAHA, só IXC): cliente → contrato. Ativo → "não está bloqueada" e fecha. Bloqueado → desbloqueio.
+- **Desbloqueio** (AÇÃO no ERP): `POST desbloqueio_confianca` com `id` do contrato. Mesmas regras do MK-Auth: marcador `ixc_unlock` (JSON com resultado e mensagem do ERP) gravado logo após a chamada; retry não repete; falha → ticket aberto; limite de 48 h por cliente com `reserveTrustUnlock("ixc", ...)`.
+- Após o desbloqueio, rádio (`GET radusuarios`, leitura): confirmou → "Fiz os procedimentos…"; senão → "retire o equipamento" + "veja se voltou". Erro no rádio = não confirmou (texto de retirar o equipamento).
+- Erros de rede saem sem URL nem token (`safeHttpError`).
+
+Mudanças em relação ao legado:
+- **`get_boleto` como no legado, só se a fatura não estiver impressa** (`impresso !== "S"`). É uma escrita leve no ERP (marca o boleto como impresso); no IXC a `linha_digitavel` pode só existir depois. Fluxo: `get_boleto` (1x, marcador `ixc_printed:<fatura>`) → reconsulta `fn_areceber` → linha no plano. O PDF retornado é descartado (o bot não envia PDF). Se mesmo assim faltar a linha, o cliente recebe o texto alternativo "Não consegui gerar a linha digitável agora…". Erro transitório no `get_boleto` refaz a etapa (marcador não gravado); erro definitivo é registrado como feito e o plano segue. Retry do envio nunca repete o `get_boleto` (o plano é marcado).
+- **Janela de 48 h antes do texto de desbloqueio:** na 2ª via e no religue, o estado da janela é lido ANTES de montar o plano. Se a janela já foi usada (`ok` ou `failed`), o cliente recebe só o texto de limite (ok: "já houve um desbloqueio recente…"; falha: texto neutro), sem "vi também … Vou desbloquear" e sem item de ação. Antes, o texto saía e só depois o limite aparecia.
+- **Falha do desbloqueio consome a janela de 48 h** (como no MK-Auth): não há como saber se o ERP aplicou o efeito. Novo pedido na janela não chama o ERP.
+- **Mensagem do ERP no marcador `ixc_unlock`:** a `mensagem` devolvida por `desbloqueio_confianca` fica guardada no marcador JSON por **7 dias** (TTL padrão de marcador; não é de conteúdo, então não usa o TTL de 1 h). Não é gravada em log (o log só recebe o erro sanitizado). Não foi verificado o conteúdo real que o IXC devolve nessa mensagem: a suíte usa texto de teste.
+- `cliente_contrato` sem contrato: erro de consulta (OPSS). O legado tratava como bloqueado e desbloqueava com id indefinido.
+- Limite de 48 h por cliente (proteção nova, como no MK-Auth).
+
+Testes: `ixc.spec.ts` (13: planos, status, ação única, retry, limite na janela, falha sem repetir, erro sem segredo). `router.spec.ts` e `routerMkauth.spec.ts`: "IXC configurado sem suporte a corpo no HTTP do teste" → `billing_failed`, OPSS, `handled`.
+
+E2E (stub IXC na porta 3104, banco isolado, backend dist): `ixc-run` 20/20 (2ª via completa com `get_boleto` 1x e linha após reconsulta; sem contrato; bloqueado; religue ativo; falha de desbloqueio; rádio em erro; falha de envio com retry sem novo `get_boleto` nem nova ação; 2º pedido 48 h após falha e após sucesso; 2ª via com janela já usada (ok e falha) sem o texto "vou desbloquear"; CPF inválido; não cadastrado; fromMe; token fora dos logs; `get_boleto` no máximo 1x por fatura). Sessão e settings HTTP com `tokenixc` configurado: 9/9 (atendente 0 ocorrências). Regressões com o código atual: 3b-A 12/12, 3b-B 12/12, 2b 15/15 (fixture da fila "Fora do horário" fechada em todos os dias; antes dependia do dia da semana), 3a 11/11.
 
 ## Limitações conhecidas
 
@@ -420,5 +442,5 @@ Mudança em relação ao legado: o legado respondia com **todos** os provedores 
 - Ordem garantida só dentro do shard, e só enquanto o job não falha: um job que falha de vez não bloqueia o shard, mas deixa a mensagem sem entrega (fica no registro `waha:inbound:failed`, sem reprocessamento automático).
 - Reenfileiramento manual de falhas não existe nesta etapa.
 - O eco do envio (`processWahaMessage`, caminho de envio) continua gravando mensagens fromMe; o pipeline novo as trata como existentes. Ruído a ser tratado na 2b.
-- OpenAI e Typebot: etapa 3a (ver "Bots: OpenAI e Typebot (3a)"). `providers.ts` (MK-Auth, Asaas, IXC, Religue de Confiança): etapa 3b, ainda no Baileys.
+- OpenAI e Typebot: etapa 3a (ver "Bots: OpenAI e Typebot (3a)"). `providers.ts` (ainda no Baileys até a etapa 5): MK-Auth, Asaas, IXC e Religue portados (3b-A, 3b-B, 3b-C).
 - Automação de entrada (2b): ver a seção seguinte. A automação legada do WAHA (`WahaInboundAutomationService`) foi removida nesta etapa.

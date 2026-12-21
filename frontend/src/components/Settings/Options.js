@@ -93,10 +93,10 @@ export default function Options(props) {
   const [loadingCheckMsgIsGroup, setCheckMsgIsGroup] = useState(false);
 
 
-  //const [ipixcType, setIpIxcType] = useState("");
-  //const [loadingIpIxcType, setLoadingIpIxcType] = useState(false);
-  //const [tokenixcType, setTokenIxcType] = useState("");
-  //const [loadingTokenIxcType, setLoadingTokenIxcType] = useState(false);
+  const [ipixcType, setIpIxcType] = useState("");
+  const [loadingIpIxcType, setLoadingIpIxcType] = useState(false);
+  const [tokenixcType, setTokenIxcType] = useState("");
+  const [loadingTokenIxcType, setLoadingTokenIxcType] = useState(false);
 
   const [ipmkauthType, setIpMkauthType] = useState("");
   const [loadingIpMkauthType, setLoadingIpMkauthType] = useState(false);
@@ -164,15 +164,15 @@ export default function Options(props) {
         setChatbotType(chatbotType.value);
       }
 
-	    {/*const ipixcType = settings.find((s) => s.key === "ipixc");
+      const ipixcType = settings.find((s) => s.key === "ipixc");
       if (ipixcType) {
         setIpIxcType(ipixcType.value);
-      }*/}
+      }
 
-      {/*const tokenixcType = settings.find((s) => s.key === "tokenixc");
+      const tokenixcType = settings.find((s) => s.key === "tokenixc");
       if (tokenixcType) {
         setTokenIxcType(tokenixcType.value);
-      }*/}
+      }
 
       const ipmkauthType = settings.find((s) => s.key === "ipmkauth");
       if (ipmkauthType) {
@@ -305,7 +305,7 @@ export default function Options(props) {
     setLoadingSettingsTransfTicket(false);
   } 
  
- {/*async function handleChangeIPIxc(value) {
+  async function handleChangeIPIxc(value) {
     setIpIxcType(value);
     setLoadingIpIxcType(true);
     await update({
@@ -316,7 +316,7 @@ export default function Options(props) {
     setLoadingIpIxcType(false);
   }
 
-   {/*async function handleChangeTokenIxc(value) {
+  async function handleChangeTokenIxc(value) {
     setTokenIxcType(value);
     setLoadingTokenIxcType(true);
     await update({
@@ -327,7 +327,6 @@ export default function Options(props) {
     setLoadingTokenIxcType(false);
   }
 
-*/}
 
   async function handleChangeIpMkauth(value) {
     setIpMkauthType(value);
@@ -559,8 +558,8 @@ export default function Options(props) {
         </Tabs>
 
       </Grid>
-      {/*-----------------IXC DESATIVADO 4.6.5-----------------*/}
-      {/*<Grid spacing={3} container
+      {/*-----------------IXC-----------------*/}
+      <Grid spacing={3} container
         style={{ marginBottom: 10 }}>
         <Tabs
           indicatorColor="primary"
@@ -600,6 +599,7 @@ export default function Options(props) {
               name="tokenixc"
               margin="dense"
               label="Token do IXC"
+              type="password"
               variant="outlined"
               value={tokenixcType}
               onChange={async (e) => {
@@ -612,7 +612,7 @@ export default function Options(props) {
             </FormHelperText>
           </FormControl>
         </Grid>
-      </Grid>*/}
+      </Grid>
       {/*-----------------MK-AUTH-----------------*/}
       <Grid spacing={3} container
         style={{ marginBottom: 10 }}>

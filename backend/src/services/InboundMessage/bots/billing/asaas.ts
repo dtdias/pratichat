@@ -11,8 +11,11 @@ import { BillingHttp, asaasBaseUrl, asaasTimeoutMs, isTransientHttpError, safeHt
 export type PlanItem =
   | { kind: "text"; text: string }
   | { kind: "qr"; payload: string }
-  /** desbloqueio de confiança (MK-Auth): AÇÃO no ERP, executada no máximo uma vez */
-  | { kind: "unlock"; uuid: string }
+  /**
+   * desbloqueio de confiança (MK-Auth ou IXC): AÇÃO no ERP, executada no máximo uma vez.
+   * uuid: id do cliente na janela de desbloqueio. IXC: contractId (o desbloqueio) e clientId (o rádio).
+   */
+  | { kind: "unlock"; uuid: string; provider?: "mkauth" | "ixc"; contractId?: number; clientId?: number }
   | { kind: "close" };
 
 export const NOT_FOUND_TEXT =

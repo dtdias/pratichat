@@ -10,7 +10,7 @@ import { runIntegrationBot } from "../../bots/dispatch";
 import { LRM } from "../menus";
 
 jest.mock("../../../../models/Queue", () => ({ __esModule: true, default: { findByPk: jest.fn(async () => null) } }));
-jest.mock("../../bots/billing/router", () => ({ isBillingQueue: () => false, runBilling: jest.fn(async () => "skipped") }));
+jest.mock("../../bots/billing/router", () => ({ isBillingQueue: () => false, isTrustQueue: () => false, runBilling: jest.fn(async () => "skipped"), runTrustUnlock: jest.fn(async () => "skipped") }));
 jest.mock("../../../TicketServices/ShowTicketService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../TicketServices/FindOrCreateATicketTrakingService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../WhatsappService/ShowWhatsAppService", () => ({ __esModule: true, default: jest.fn() }));

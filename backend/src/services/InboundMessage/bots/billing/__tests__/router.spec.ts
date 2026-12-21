@@ -147,11 +147,10 @@ describe("gatilho", () => {
     expect(e.logs()).toContain("billing_not_configured");
   });
 
-  it("IXC configurado (ainda não portado): billing_provider_pending com ixc, skipped", async () => {
+  it("IXC configurado sem suporte a corpo no HTTP do teste: billing_failed, OPSS e handled", async () => {
     const e = makeEnv({ settings: { ipixc: "https://ixc.test", tokenixc: "TEST-IXC" } });
-    expect(await runBilling(e.ctx, e.deps)).toBe("skipped");
-    expect(e.logs()).toContain("billing_provider_pending");
-    expect(e.logs()).toContain("ixc");
+    expect(await runBilling(e.ctx, e.deps)).toBe("handled");
+    expect(e.logs()).toContain("billing_failed");
   });
 
   it("sem nenhum provedor: skipped e log billing_not_configured", async () => {

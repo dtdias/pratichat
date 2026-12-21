@@ -46,7 +46,7 @@ jest.mock("../../../WbotServices/SendWhatsAppMessage", () => ({ __esModule: true
 jest.mock("../../../CompanyService/VerifyCurrentSchedule", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../WhatsappService/ShowWhatsAppService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../QueueIntegrationServices/ShowQueueIntegrationService", () => ({ __esModule: true, default: jest.fn() }));
-jest.mock("../../bots/billing/router", () => ({ isBillingQueue: () => false, runBilling: jest.fn(async () => "skipped") }));
+jest.mock("../../bots/billing/router", () => ({ isBillingQueue: () => false, isTrustQueue: () => false, runBilling: jest.fn(async () => "skipped"), runTrustUnlock: jest.fn(async () => "skipped") }));
 jest.mock("../../bots/dispatch", () => ({
   buildBotContext: (p: any) => ({ ...p, sender: {} }),
   runIntegrationBot: jest.fn(),

@@ -10,6 +10,11 @@ export interface BillingHttp {
     url: string,
     opts: { params?: Record<string, unknown>; headers?: Record<string, string>; auth?: { username: string; password: string }; timeoutMs: number }
   ): Promise<{ data: any }>;
+  /**
+   * GET ou POST com corpo JSON (o IXC lista com corpo em GET e age com POST). Opcional nos fakes que só
+   * fazem consultas simples; o IXC exige.
+   */
+  send?(opts: { method: "GET" | "POST"; url: string; headers?: Record<string, string>; data?: unknown; timeoutMs: number }): Promise<{ data: any }>;
 }
 
 export const defaultBillingHttp: BillingHttp = {
@@ -18,6 +23,14 @@ export const defaultBillingHttp: BillingHttp = {
       params: opts.params,
       headers: opts.headers,
       auth: opts.auth,
+      timeout: opts.timeoutMs
+    }),
+  send: opts =>
+    axios.request({
+      method: opts.method,
+      url: opts.url,
+      headers: opts.headers,
+      data: opts.data,
       timeout: opts.timeoutMs
     })
 };

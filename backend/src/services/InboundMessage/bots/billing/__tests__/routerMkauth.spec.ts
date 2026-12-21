@@ -119,9 +119,9 @@ const makeEnv = (over: { body?: string; settings?: Record<string, string>; cpfNu
       await unlockMkauth({ url: BASE, clientId: "TEST-MK-ID", clientSecret: CLIENT_SECRET }, { http, budget: new Budget(1_000_000) }, uuid);
     },
     // limite por cliente (mesma função de produção, com store em memória)
-    reserveUnlock: (companyId, clientId) => reserveTrustUnlock("mkauth", companyId, clientId, windowStore),
-    markUnlock: (companyId, clientId, state) => markTrustUnlock("mkauth", companyId, clientId, state, windowStore),
-    unlockState: (companyId, clientId) => trustUnlockState("mkauth", companyId, clientId, windowStore),
+    reserveUnlock: (provider, companyId, clientId) => reserveTrustUnlock(provider, companyId, clientId, windowStore),
+    markUnlock: (provider, companyId, clientId, state) => markTrustUnlock(provider, companyId, clientId, state, windowStore),
+    unlockState: (provider, companyId, clientId) => trustUnlockState(provider, companyId, clientId, windowStore),
     readSetting: async (_c, key) => settings[key as keyof typeof settings] ?? "",
     sleep: async () => undefined,
     sendDelayMs: 0,
@@ -175,11 +175,10 @@ describe("escolha do provedor", () => {
     expect(e.sent).toEqual([]);
   });
 
-  it("só IXC configurado: billing_provider_pending (IXC) e skipped", async () => {
+  it("só IXC configurado sem suporte a corpo no HTTP do teste: billing_failed, OPSS e handled", async () => {
     const e = makeEnv({ settings: { ipixc: "https://ixc.test", tokenixc: "TEST-IXC" } });
-    expect(await runBilling(e.ctx, e.deps)).toBe("skipped");
-    expect(e.logs()).toContain("billing_provider_pending");
-    expect(e.logs()).toContain("ixc");
+    expect(await runBilling(e.ctx, e.deps)).toBe("handled");
+    expect(e.logs()).toContain("billing_failed");
   });
 
   it("MK-Auth com clientId vazio: não é configuração completa (billing_not_configured)", async () => {
