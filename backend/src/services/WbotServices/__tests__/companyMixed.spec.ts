@@ -15,7 +15,8 @@ jest.mock("../../../utils/logger", () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() }
 }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({
-  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha"
+  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha",
+  requireWahaConnection: (whatsapp: { provider?: string } | null) => { if (!whatsapp || whatsapp.provider !== "waha") throw new Error("conexão legada: migre para WAHA"); }
 }));
 jest.mock("../../WhatsAppGateway", () => {
   class WhatsAppGatewayError extends Error {
@@ -78,14 +79,12 @@ describe("empresa mista: conexão da rota tem prioridade", () => {
     expect(mockDefault).not.toHaveBeenCalled();
   });
 
-  it("padrão WAHA + rota Baileys: CheckContactNumber usa o wbot e não chama o gateway", async () => {
+  it("padrão WAHA + rota legada: CheckContactNumber recusa (conexão legada) e não chama o gateway", async () => {
     mockDefault.mockResolvedValue(wahaDefault);
-    const onWhatsApp = legacyWbot(true);
 
-    await CheckContactNumber("5511999990000", 4, legacyRoute);
-
-    expect(onWhatsApp).toHaveBeenCalledWith("5511999990000@s.whatsapp.net");
+    await expect(CheckContactNumber("5511999990000", 4, legacyRoute)).rejects.toThrow("conexão legada: migre para WAHA");
     expect(gwCheck).not.toHaveBeenCalled();
+    expect(mockGetWbot).not.toHaveBeenCalled();
   });
 
   it("padrão Baileys + rota WAHA: CheckIsValidContact e GetProfilePicUrl usam a rota", async () => {
@@ -103,13 +102,10 @@ describe("empresa mista: conexão da rota tem prioridade", () => {
     expect(mockGetWbot).not.toHaveBeenCalled();
   });
 
-  it("padrão WAHA + rota Baileys: ResolveContactJid usa o legado da rota", async () => {
+  it("padrão WAHA + rota legada: ResolveContactJid recusa (conexão legada)", async () => {
     mockDefault.mockResolvedValue(wahaDefault);
-    legacyWbot(true);
 
-    await expect(ResolveContactJid("5511999990000", 4, legacyRoute)).resolves.toBe(
-      "5511999990000@s.whatsapp.net"
-    );
+    await expect(ResolveContactJid("5511999990000", 4, legacyRoute)).rejects.toThrow("conexão legada: migre para WAHA");
     expect(gwCheck).not.toHaveBeenCalled();
   });
 });
@@ -164,15 +160,10 @@ describe("sessão caída / WAHA indisponível em request do usuário", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("WAHA_TIMEOUT"));
   });
 
-  it("legado inexistente continua Error simples (sem keys) => 400 genérico no send", async () => {
+  it("conexão padrão legada: erro claro 'conexão legada: migre para WAHA' (sem ERR_CHECK_NUMBER)", async () => {
     mockDefault.mockResolvedValue(legacyDefault);
-    legacyWbot(false);
 
-    const promise = CheckContactNumber("5500000000000", 4);
-    await promise.catch((err: any) => {
-      expect(err).not.toBeInstanceOf(AppError);
-      expect(err.message).toBe("ERR_CHECK_NUMBER");
-      expect(Object.keys(err)).toEqual([]);
-    });
+    await expect(CheckContactNumber("5500000000000", 4)).rejects.toThrow("conexão legada: migre para WAHA");
+    expect(gwCheck).not.toHaveBeenCalled();
   });
 });

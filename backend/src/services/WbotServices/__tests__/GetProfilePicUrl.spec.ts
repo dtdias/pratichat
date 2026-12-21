@@ -7,7 +7,8 @@ jest.mock("../../../helpers/GetDefaultWhatsApp");
 jest.mock("../../../libs/wbot", () => ({ getWbot: jest.fn() }));
 jest.mock("../../../utils/logger", () => ({ logger: { warn: jest.fn(), error: jest.fn() } }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({
-  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha"
+  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha",
+  requireWahaConnection: (whatsapp: { provider?: string } | null) => { if (!whatsapp || whatsapp.provider !== "waha") throw new Error("conexão legada: migre para WAHA"); }
 }));
 jest.mock("../../WhatsAppGateway", () => {
   class WhatsAppGatewayError extends Error {
@@ -51,14 +52,12 @@ describe("GetProfilePicUrl (WAHA)", () => {
   });
 });
 
-describe("GetProfilePicUrl (ramo legado preservado)", () => {
-  it("usa wbot.profilePictureUrl e não chama o gateway", async () => {
+describe("GetProfilePicUrl (conexão legada, etapa 4)", () => {
+  it("legado: erro claro; nem o gateway nem o wbot são chamados", async () => {
     mockDefault.mockResolvedValue(legacyConn);
-    mockGetWbot.mockReturnValue({
-      profilePictureUrl: jest.fn().mockResolvedValue("https://legacy.example/p.jpg")
-    });
 
-    await expect(GetProfilePicUrl("5511999990000", 4)).resolves.toBe("https://legacy.example/p.jpg");
+    await expect(GetProfilePicUrl("5511999990000", 4)).rejects.toThrow("conexão legada: migre para WAHA");
     expect(gwPic).not.toHaveBeenCalled();
+    expect(mockGetWbot).not.toHaveBeenCalled();
   });
 });

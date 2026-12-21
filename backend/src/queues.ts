@@ -14,9 +14,7 @@ import ContactListItem from "./models/ContactListItem";
 import { isEmpty, isNil, isArray } from "lodash";
 import CampaignSetting from "./models/CampaignSetting";
 import CampaignShipping from "./models/CampaignShipping";
-import GetWhatsappWbot from "./helpers/GetWhatsappWbot";
 import sequelize from "./database";
-import { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
 import { getIO } from "./libs/socket";
 import path from "path";
 import User from "./models/User";
@@ -28,7 +26,7 @@ import FilesOptions from './models/FilesOptions';
 import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
-import { isWahaProvider } from "./services/WahaServices/WahaSessionService";
+import { requireWahaConnection } from "./services/WahaServices/WahaSessionService";
 import { errorLogFields, toSentryError } from "./services/WahaServices/safeError";
 import { logBackgroundError } from "./utils/guardAsync";
 
@@ -720,13 +718,8 @@ async function handleDispatchCampaign(job) {
       return;
     }
 
-    const usesWaha = isWahaProvider(campaign.whatsapp);
-    const wbot = usesWaha ? null : await GetWhatsappWbot(campaign.whatsapp);
-
-    if (!usesWaha && !wbot?.user?.id) {
-      logger.error(`campaignQueue -> DispatchCampaign -> error: wbot user not found`);
-      return;
-    }
+    // Etapa 4: campanha só pelo WAHA. Conexão legada falha no job com "conexão legada: migre para WAHA".
+    requireWahaConnection(campaign.whatsapp);
 
     logger.info(
       `Disparo de campanha solicitado: Campanha=${campaignId};Registro=${campaignShippingId}`
@@ -739,8 +732,6 @@ async function handleDispatchCampaign(job) {
       }
     );
 
-    const chatId = `${campaignShipping.number}@s.whatsapp.net`;
-
     let body = campaignShipping.message;
 
     if (campaign.confirmation && campaignShipping.confirmation === null) {
@@ -748,32 +739,19 @@ async function handleDispatchCampaign(job) {
     }
 
     const sendMedia = async (filePath: string, fileName: string, caption: string) => {
-      if (usesWaha) {
-        await SendMessage(campaign.whatsapp, {
-          number: campaignShipping.number,
-          body: caption,
-          mediaPath: filePath,
-          fileName
-        });
-        return;
-      }
-
-      const options = await getMessageOptions(fileName, filePath, caption);
-      if (options && Object.keys(options).length) {
-        await wbot.sendMessage(chatId, { ...options });
-      }
+      await SendMessage(campaign.whatsapp, {
+        number: campaignShipping.number,
+        body: caption,
+        mediaPath: filePath,
+        fileName
+      });
     };
 
     const sendText = async (text: string) => {
-      if (usesWaha) {
-        await SendMessage(campaign.whatsapp, {
-          number: campaignShipping.number,
-          body: text
-        });
-        return;
-      }
-
-      await wbot.sendMessage(chatId, { text });
+      await SendMessage(campaign.whatsapp, {
+        number: campaignShipping.number,
+        body: text
+      });
     };
 
     if (!isNil(campaign.fileListId)) {

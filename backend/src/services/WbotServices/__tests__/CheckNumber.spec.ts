@@ -9,7 +9,8 @@ jest.mock("../../../utils/logger", () => ({
 jest.mock("../../../helpers/GetDefaultWhatsApp");
 jest.mock("../../../libs/wbot", () => ({ getWbot: jest.fn() }));
 jest.mock("../../WahaServices/WahaSessionService", () => ({
-  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha"
+  isWahaProvider: (whatsapp: { provider?: string }) => whatsapp.provider === "waha",
+  requireWahaConnection: (whatsapp: { provider?: string } | null) => { if (!whatsapp || whatsapp.provider !== "waha") throw new Error("conexão legada: migre para WAHA"); }
 }));
 jest.mock("../../WhatsAppGateway", () => ({
   WhatsAppGateway: { checkExists: jest.fn() }
@@ -43,29 +44,13 @@ describe("CheckContactNumber (WAHA)", () => {
   });
 });
 
-describe("CheckContactNumber (ramo legado Baileys preservado)", () => {
-  it("usa wbot.onWhatsApp e não chama o gateway", async () => {
+describe("CheckContactNumber (conexão legada, etapa 4)", () => {
+  it("legado: erro claro e nenhuma consulta (nem gateway nem wbot)", async () => {
     mockDefault.mockResolvedValue(legacyConn);
-    const onWhatsApp = jest.fn().mockResolvedValue([
-      { jid: "5511999990000@s.whatsapp.net", exists: true }
-    ]);
-    mockGetWbot.mockReturnValue({ onWhatsApp });
 
-    await expect(CheckContactNumber("5511999990000", 4)).resolves.toEqual({
-      jid: "5511999990000@s.whatsapp.net",
-      exists: true
-    });
-    expect(onWhatsApp).toHaveBeenCalledWith("5511999990000@s.whatsapp.net");
+    await expect(CheckContactNumber("5511999990000", 4)).rejects.toThrow("conexão legada: migre para WAHA");
     expect(gwCheck).not.toHaveBeenCalled();
-  });
-
-  it("número inexistente no legado continua lançando ERR_CHECK_NUMBER", async () => {
-    mockDefault.mockResolvedValue(legacyConn);
-    mockGetWbot.mockReturnValue({
-      onWhatsApp: jest.fn().mockResolvedValue([{ jid: "x", exists: false }])
-    });
-
-    await expect(CheckContactNumber("5500000000000", 4)).rejects.toThrow("ERR_CHECK_NUMBER");
+    expect(mockGetWbot).not.toHaveBeenCalled();
   });
 });
 
@@ -97,12 +82,10 @@ describe("CheckWhatsappNumber (validação de listas de contato)", () => {
     await expect(CheckWhatsappNumber("5511999990000", 4)).rejects.toThrow("WAHA_SESSION_NOT_WORKING");
   });
 
-  it("legado: número inexistente continua lançando (comportamento anterior)", async () => {
+  it("legado: erro claro 'conexão legada: migre para WAHA' (sem consulta)", async () => {
     mockDefault.mockResolvedValue(legacyConn);
-    mockGetWbot.mockReturnValue({
-      onWhatsApp: jest.fn().mockResolvedValue([{ jid: "x", exists: false }])
-    });
 
-    await expect(CheckWhatsappNumber("5500000000000", 4)).rejects.toThrow("ERR_CHECK_NUMBER");
+    await expect(CheckWhatsappNumber("5500000000000", 4)).rejects.toThrow("conexão legada: migre para WAHA");
+    expect(gwCheck).not.toHaveBeenCalled();
   });
 });

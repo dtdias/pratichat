@@ -6,9 +6,7 @@ import formatBody from "../../helpers/Mustache";
 import SendWhatsAppMessage from "./SendWhatsAppMessage";
 import moment from "moment";
 import ShowTicketService from "../TicketServices/ShowTicketService";
-import { verifyMessage } from "./wbotMessageListener";
 import TicketTraking from "../../models/TicketTraking";
-import { isWahaProvider } from "../WahaServices/WahaSessionService";
 import { logger } from "../../utils/logger";
 import { errorLogFields } from "../WahaServices/safeError";
 import { runGuarded } from "../../utils/guardAsync";
@@ -94,10 +92,11 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
             closeTicket(showTicket, showTicket.status, bodyExpiresMessageInactive);
 
             if (expiresInactiveMessage !== "" && expiresInactiveMessage !== undefined) {
-              const sentMessage = await SendWhatsAppMessage({ body: bodyExpiresMessageInactive, ticket: showTicket });
-
-              if (!isWahaProvider(whatsapp)) {
-                await verifyMessage(sentMessage, showTicket, showTicket.contact);
+              // o aviso de encerramento sai pelo WAHA; falha (ex.: conexão legada) é logada e o ticket segue fechando
+              try {
+                await SendWhatsAppMessage({ body: bodyExpiresMessageInactive, ticket: showTicket });
+              } catch (sendError) {
+                logger.warn({ where: "ClosedAllOpenTickets", ticketId: showTicket.id, ...errorLogFields(sendError) }, "[cron] aviso de inatividade não enviado");
               }
             }
 
